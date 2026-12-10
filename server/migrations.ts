@@ -388,7 +388,13 @@ export function runSqliteMigrations(db: SqlJsDatabase): MigrationRecord[] {
         try {
           db.run(statement);
         } catch (e: any) {
-          // Column or table might already exist
+          // Older migrations contain legacy ALTER TABLE statements that may
+          // already have been applied outside version tracking. New durable
+          // payment migrations must fail closed instead of recording a partial
+          // schema as successfully applied.
+          if (mig.version >= 5) {
+            throw new Error(`Failed to apply SQLite migration v${mig.version} (${mig.name}): ${e?.message || e}`);
+          }
           console.info(`[Migrations] SQLite statement notice in v${mig.version}:`, e?.message || e);
         }
       }
