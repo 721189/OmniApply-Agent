@@ -39,6 +39,16 @@ describe('durable payment ledger migration', () => {
     expect(secondRun.some((migration) => migration.version === 5)).toBe(false);
   });
 
+  it('does not mark a partially applied payment migration as successful', async () => {
+    const SQL = await initSqlJs();
+    database = new SQL.Database();
+    database.run('CREATE TABLE payment_orders (id TEXT PRIMARY KEY)');
+
+    expect(() => runSqliteMigrations(database!)).toThrow(/Failed to apply SQLite migration v5/);
+    const applied = database.exec('SELECT version FROM schema_migrations WHERE version = 5');
+    expect(applied).toHaveLength(0);
+  });
+
   it('rejects unsupported plans, currencies, and non-positive amounts', async () => {
     const SQL = await initSqlJs();
     database = new SQL.Database();
