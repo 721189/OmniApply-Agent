@@ -171,7 +171,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               Cross-Platform Candidate Intelligence Hub
             </h1>
             <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Input and manage your LinkedIn, GitHub, LeetCode, Substack, and Twitter/X footprints. The AI agent extracts, correlates, and analyzes your verified technical contributions to build an authoritative candidate dossier.
+              Provide GitHub, LeetCode, Substack, portfolio URLs, and resume/background text. LinkedIn and X/Twitter content is not currently retrieved. Only successfully retrieved source data is used for structured evidence; AI-generated narrative still requires candidate review.
             </p>
           </div>
 
@@ -608,7 +608,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-indigo-400 font-bold text-xs">
                       <Globe className="h-4 w-4" />
-                      <span>Verified Personal Portfolio & Website</span>
+                      <span>Portfolio URL</span>
                     </div>
                     {analysis.portfolioDetails.url && (
                       <a 
@@ -650,10 +650,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
                       <ShieldCheck className="h-4 w-4" />
-                      <span>Verified Evidence & Proof Matrix (Zero AI Hallucination)</span>
+                      <span>Retrieved Evidence & Source References</span>
                     </div>
                     <span className="text-[10px] px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded-full font-semibold border border-emerald-500/30">
-                      {analysis.verifiedEvidence.length} Live Items Ingested
+                      {analysis.verifiedEvidence.length} Source Items Retrieved
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -723,7 +723,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
                     <Cpu className="h-4 w-4 text-indigo-400" />
-                    <span>Verified Skills & Technology Matrix</span>
+                    <span>Source-derived Skills & Technology Signals</span>
                   </div>
                   
                   {/* Skill Search Input */}
