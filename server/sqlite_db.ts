@@ -563,12 +563,10 @@ export class SQLiteDatabase {
     billingCycle: 'monthly' | 'quarterly'; amountMinor: number; currency: 'INR' | 'USD';
     expiresAt: string;
   }): Promise<void> {
-    await runSql(
-      `INSERT INTO payment_orders
-        (id, user_id, provider, receipt, plan_id, billing_cycle, amount_minor, currency, status, expires_at)
-       VALUES (?, ?, 'razorpay', ?, ?, ?, ?, ?, 'creating', ?)`,
-      [input.id, input.userId, input.receipt, input.planId, input.billingCycle, input.amountMinor, input.currency, input.expiresAt]
-    );
+    const reservation = await this.reservePaymentOrderRecord(input);
+    if (!reservation.created) {
+      throw new Error('An unpaid payment order is already active for this account');
+    }
   }
 
   async getPaymentOrderForUser(providerOrderId: string, userId: string): Promise<{
