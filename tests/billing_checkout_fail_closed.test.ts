@@ -373,6 +373,51 @@ describe('Paid checkout fail-closed contract', () => {
     expect(expired?.subscriptionStatus).toBe('expired');
   });
 
+  it('grants the purchased term when Razorpay confirms a capture after local order expiry', async () => {
+    const email = `late-capture-${randomUUID()}@example.org`;
+    const created = await db.createUser('Late Capture Test', email, 'StrongPassword!2026');
+    await db.verifyEmail(email, created.code);
+    const lateOrderId = randomUUID();
+    await db.createPaymentOrderRecord({
+      id: lateOrderId,
+      userId: created.user.id,
+      receipt: `receipt_${lateOrderId.replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() - 60 * 1000).toISOString(),
+    });
+    const lateProviderOrderId = `order_${lateOrderId.replace(/-/g, '')}`;
+    expect(await db.attachProviderOrderToPayment({
+      id: lateOrderId, userId: created.user.id, providerOrderId: lateProviderOrderId,
+    })).toBe(true);
+
+    // A later reservation sweeps the old unpaid order into the expired state.
+    await db.reservePaymentOrderRecord({
+      id: randomUUID(),
+      userId: created.user.id,
+      receipt: `receipt_${randomUUID().replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+
+    const result = await db.activateCapturedPaymentOrder({
+      orderId: lateOrderId,
+      userId: created.user.id,
+      paymentId: `pay_${lateOrderId.replace(/-/g, '')}`,
+      amountMinor: 199900,
+      currency: 'INR',
+    });
+    expect(result).toBe('activated');
+    const updated = await db.getUserById(created.user.id);
+    expect(updated?.tier).toBe('pro');
+    expect(updated?.subscriptionStatus).toBe('active');
+  });
+
   it('serializes concurrent reservations and permits only one active unpaid order per account', async () => {
     const reserve = (id: string) => db.reservePaymentOrderRecord({
       id,
