@@ -62,6 +62,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   const [isResumeModalOpen, setIsResumeModalOpen] = useState(false);
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
+  const [candidateReviewConfirmed, setCandidateReviewConfirmed] = useState(false);
 
   // Draft state
   const [coverLetterDraft, setCoverLetterDraft] = useState(currentJob?.applicationPackage.coverLetter || '');
@@ -73,6 +74,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   // Sync draft when currentJob changes
   React.useEffect(() => {
     if (currentJob) {
+      setCandidateReviewConfirmed(false);
       setCoverLetterDraft(currentJob.applicationPackage.coverLetter || '');
       setElevatorPitchDraft(currentJob.applicationPackage.elevatorPitch || '');
       setTailoredBioDraft(currentJob.applicationPackage.tailoredBio || '');
@@ -119,6 +121,8 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
         tailoredBio: tailoredBioDraft,
         screeningQuestions: screeningDrafts,
         platformSpecific: platformDrafts,
+        candidateReviewRequired: pkg.candidateReviewRequired && !candidateReviewConfirmed,
+        reviewConfirmedAt: candidateReviewConfirmed ? new Date().toISOString() : pkg.reviewConfirmedAt,
       };
 
       const updatedJob: JobApplication = {
@@ -310,8 +314,22 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
 
             {currentJob.status !== 'applied' && (
               <button
-                onClick={() => onMarkAsApplied(currentJob.id)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
+                disabled={Boolean(pkg.candidateReviewRequired && !candidateReviewConfirmed)}
+                onClick={async () => {
+                  if (pkg.candidateReviewRequired) {
+                    await onUpdateJob({
+                      ...currentJob,
+                      applicationPackage: {
+                        ...pkg,
+                        candidateReviewRequired: false,
+                        reviewConfirmedAt: new Date().toISOString(),
+                      },
+                      updatedAt: new Date().toISOString(),
+                    });
+                  }
+                  await onMarkAsApplied(currentJob.id);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Mark as Applied</span>
@@ -319,6 +337,34 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
             )}
           </div>
         </div>
+
+        {pkg.candidateReviewRequired && (
+          <div className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4" role="alert">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-bold text-amber-200">Candidate review required before submission</p>
+                  <p className="text-xs text-amber-100/80 mt-1">
+                    Generated text may contain unsupported or incomplete claims. Confirm every factual statement and replace or remove every required-input placeholder.
+                  </p>
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-xs text-amber-100/80">
+                  {(pkg.draftWarnings || []).map((warning, index) => <li key={index}>{warning}</li>)}
+                </ul>
+                <label className="flex items-start gap-2 text-xs font-semibold text-amber-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={candidateReviewConfirmed}
+                    onChange={(event) => setCandidateReviewConfirmed(event.target.checked)}
+                    className="mt-0.5 accent-amber-400"
+                  />
+                  I have reviewed this draft and confirmed or corrected every factual claim before submission.
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Tab Selection */}
         <div className="flex flex-wrap gap-2 pt-4">
