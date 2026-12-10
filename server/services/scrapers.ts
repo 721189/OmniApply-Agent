@@ -1,3 +1,163 @@
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
+import * as http from 'node:http';
+import * as https from 'node:https';
+
+const MAX_PORTFOLIO_BYTES = 1_000_000;
+const MAX_PORTFOLIO_REDIRECTS = 3;
+const PORTFOLIO_TIMEOUT_MS = 5_000;
+
+const blockedAddresses = new BlockList();
+for (const subnet of [
+  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8',
+  '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
+  '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24',
+  '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
+]) blockedAddresses.addSubnet(subnet, 'ipv4');
+for (const subnet of [
+  '::/128', '::1/128', '::ffff:0:0/96', '64:ff9b:1::/48', '100::/64',
+  '2001:db8::/32', 'fc00::/7', 'fe80::/10', 'ff00::/8',
+]) blockedAddresses.addSubnet(subnet, 'ipv6');
+
+export function isPubliclyRoutableAddress(address: string): boolean {
+  const family = isIP(address);
+  if (!family) return false;
+  try {
+    return !blockedAddresses.check(address, family === 4 ? 'ipv4' : 'ipv6');
+  } catch {
+    return false;
+  }
+}
+
+async function resolvePublicTarget(url: URL): Promise<{ address: string; family: number }> {
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') || hostname.endsWith('.internal')) {
+    throw new Error('Portfolio URL host is not publicly routable.');
+  }
+
+  const literalFamily = isIP(hostname);
+  const addresses = literalFamily
+    ? [{ address: hostname, family: literalFamily }]
+    : await dnsLookup(hostname, { all: true, verbatim: true });
+
+  if (!addresses.length || addresses.some((entry) => !isPubliclyRoutableAddress(entry.address))) {
+    throw new Error('Portfolio URL resolves to a non-public or reserved IP address.');
+  }
+  return addresses[0];
+}
+
+async function requestPinnedPortfolioPage(url: URL, address: { address: string; family: number }): Promise<{ status: number; location?: string; contentType: string; body: string }> {
+  const transport = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const req = transport.request(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'OmniApply-Career-AI-Engine/1.0',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+      // Pin the socket to the address that was checked above, preventing a second DNS
+      // lookup (and DNS-rebinding between validation and connection).
+      lookup: (_hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
+        callback(null, address.address, address.family);
+      },
+    } as http.RequestOptions, (response) => {
+      const status = response.statusCode || 0;
+      const location = response.headers.location;
+      const contentType = String(response.headers['content-type'] || '').toLowerCase();
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        response.resume();
+        settled = true;
+        resolve({ status, location, contentType, body: '' });
+        return;
+      }
+      if (status < 200 || status >= 300) {
+        response.resume();
+        settled = true;
+        resolve({ status, contentType, body: '' });
+        return;
+      }
+      if (contentType && !/(text\/html|application\/xhtml\+xml)/i.test(contentType)) {
+        response.resume();
+        settled = true;
+        resolve({ status: 415, contentType, body: '' });
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let total = 0;
+      response.on('data', (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += buffer.length;
+        if (total > MAX_PORTFOLIO_BYTES) {
+          response.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
+          req.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
+          if (!settled) {
+            settled = true;
+            reject(new Error('Portfolio response exceeds the 1 MB limit.'));
+          }
+          return;
+        }
+        chunks.push(buffer);
+      });
+      response.on('end', () => {
+        if (!settled) {
+          settled = true;
+          resolve({ status, contentType, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      });
+      response.on('error', (error) => {
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+      });
+    });
+
+    req.setTimeout(PORTFOLIO_TIMEOUT_MS, () => req.destroy(new Error('Portfolio request timed out.')));
+    req.on('error', (error) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    });
+    req.end();
+  });
+}
+
+async function fetchPortfolioHtml(rawUrl: string): Promise<{ finalUrl: string; html: string }> {
+  let current = new URL(rawUrl);
+  if (!['http:', 'https:'].includes(current.protocol) || current.username || current.password) {
+    throw new Error('Only public HTTP(S) portfolio URLs are supported.');
+  }
+  if (current.port && !['80', '443'].includes(current.port)) {
+    throw new Error('Portfolio URLs on non-standard ports are not supported.');
+  }
+
+  for (let redirect = 0; redirect <= MAX_PORTFOLIO_REDIRECTS; redirect += 1) {
+    const address = await resolvePublicTarget(current);
+    const response = await requestPinnedPortfolioPage(current, address);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (!response.location || redirect === MAX_PORTFOLIO_REDIRECTS) {
+        throw new Error('Portfolio redirect limit exceeded or redirect target missing.');
+      }
+      const next = new URL(response.location, current);
+      if (!['http:', 'https:'].includes(next.protocol) || next.username || next.password ||
+          (next.port && !['80', '443'].includes(next.port))) {
+        throw new Error('Portfolio redirect target is not allowed.');
+      }
+      current = next;
+      continue;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Portfolio returned HTTP ${response.status}.`);
+    }
+    return { finalUrl: current.toString(), html: response.body };
+  }
+  throw new Error('Portfolio redirect limit exceeded.');
+}
+
 import { GithubHighlight, LeetCodeMetrics, LiveScrapeResult, ProfileUrls } from '../../src/types';
 
 export interface PortfolioScrapeResult {
@@ -69,26 +229,11 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
 
   if (!rawUrl || !rawUrl.trim()) return emptyResult;
   let targetUrl = rawUrl.trim();
-  if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-    targetUrl = `https://${targetUrl}`;
-  }
+  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
-
-    const res = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      },
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const html = await res.text();
+    const { finalUrl, html } = await fetchPortfolioHtml(targetUrl);
+    targetUrl = finalUrl;
 
       // 1. Extract Page Title
       const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -188,18 +333,8 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
     console.warn(`[Portfolio Scraper] Could not fetch ${targetUrl}:`, err);
   }
 
-  // Graceful response if offline/unreachable
-  return {
-    success: false,
-    url: targetUrl,
-    title: 'Personal Portfolio',
-    description: `Personal portfolio & live projects at ${targetUrl}`,
-    bioText: `Software engineer showcase and projects at ${targetUrl}`,
-    projectsFound: [],
-    detectedSkills: ['JavaScript', 'TypeScript', 'React', 'Node.js'],
-    detectedSocials: {},
-    fullTextSnippet: `Portfolio website: ${targetUrl}`,
-  };
+  // Unavailable sources must remain unavailable; never manufacture candidate skills.
+  return emptyResult;
 }
 
 /**
