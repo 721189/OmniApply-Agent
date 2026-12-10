@@ -185,7 +185,8 @@ describe('End-to-End Pipeline & Integration Test Suite', () => {
 
   it('4. Backup Export & Restore Roundtrip (P2 Recovery)', async () => {
     const exportedData = await db.exportUserData(userId);
-    expect(exportedData.compliance).toContain('GDPR');
+    expect(exportedData.exportType).toBe('account-data-export');
+    expect(exportedData.disclaimer).toContain('not a legal compliance certification');
     expect(exportedData.user?.email).toBe(testEmail);
     expect(exportedData.aggregatedCandidateProfile).toBeDefined();
     expect(exportedData.jobApplicationRecords.length).toBeGreaterThanOrEqual(1);
