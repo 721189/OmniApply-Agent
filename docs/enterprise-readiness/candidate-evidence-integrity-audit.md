@@ -3,7 +3,8 @@
 **Audit date:** 2026-12-10  
 **Repository:** `721189/OmniApply-Agent`  
 **Audit branch:** `cto/career-evidence-integrity-2026-12-10`  
-**Baseline:** `89070d4c110cf817d82cb48f224d22cc73c50102`
+**Baseline:** `89070d4c110cf817d82cb48f224d22cc73c50102`  
+**Validated branch head:** `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`
 
 ## Executive finding
 
@@ -23,7 +24,7 @@ This could produce a plausible but inaccurate candidate dossier and allow unsupp
 ### CEI-001 — Example candidate identities used when input was absent
 
 **Severity:** High  
-**Status:** Remediation implemented; exact-head CI pending.
+**Status:** Remediation implemented; exact-head CI passed.
 
 The live route substituted sample GitHub, LeetCode, Substack, LinkedIn and X URLs when `urls` was missing. This meant an empty request could trigger analysis against unrelated example identities.
 
@@ -68,7 +69,7 @@ The fallback path inserted generic JavaScript/TypeScript/React/Node skills and g
 
 A regression test was added at `tests/profile_evidence_required.test.ts`.
 
-The current branch's exact-head GitHub Actions run must pass TypeScript typecheck, the full Vitest suite, and production build before these changes are considered validated. Earlier intermediate runs failed typecheck and were corrected; do not treat those intermediate SHAs as validated.
+GitHub Actions run `48612045122` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`. Earlier intermediate runs failed and were corrected; those intermediate SHAs are not release evidence.
 
 ## Release decision
 
