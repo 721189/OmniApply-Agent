@@ -384,14 +384,13 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     <p className="text-xs text-slate-300 mt-1">{analysis.tagline}</p>
                   </div>
 
-                  {/* Market Fit Score Meter */}
+                  {/* Source coverage replaces unvalidated market-fit scoring */}
                   <div className="flex items-center gap-3 bg-slate-950 px-4 py-2.5 rounded-2xl border border-slate-800 shrink-0">
                     <div className="text-right">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Market Fit Score</div>
-                      <div className="text-lg font-extrabold text-emerald-400">{analysis.overallMarketFitScore} / 100</div>
-                    </div>
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-xs">
-                      <TrendingUp className="h-5 w-5" />
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Sources Retrieved</div>
+                      <div className="text-lg font-extrabold text-slate-200">
+                        {[analysis.sourcesAnalyzed?.github, analysis.sourcesAnalyzed?.leetcode, analysis.sourcesAnalyzed?.substack, analysis.sourcesAnalyzed?.portfolio].filter(Boolean).length} / 4
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -487,7 +486,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     </div>
                     <span className="text-[10px] px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 rounded-full font-semibold">
                       {analysis.sourcesAnalyzed?.github && analysis.githubMetrics?.totalRepos > 0
-                        ? `Quality: ${analysis.githubMetrics.codeQualityRating}/100`
+                        ? 'Quality assessment: Not scored'
                         : 'Not Linked'}
                     </span>
                   </div>
@@ -626,7 +625,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     <span>Substack Technical Thought Leadership</span>
                   </div>
                   <p className="text-slate-300 text-[11px]">
-                    Technical Depth: <strong className="text-white">{analysis.substackInsights.technicalDepthScore}/100</strong>
+                    Technical depth: <strong className="text-white">Not scored</strong>
                   </p>
                   <ul className="list-disc list-inside text-[11px] text-slate-400 space-y-0.5">
                     {analysis.substackInsights.notableArticles.slice(0, 2).map((art, i) => (
