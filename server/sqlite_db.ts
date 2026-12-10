@@ -36,6 +36,7 @@ export interface StoredUser extends UserAccount {
   passwordHash?: string;
   passwordSalt?: string;
   savedUrls?: ProfileUrls;
+  subscriptionPaymentOrderId?: string;
 }
 
 // Support external PostgreSQL database (e.g. Vercel Postgres, Neon, Supabase, Cloud SQL) or local SQLite WASM
@@ -317,7 +318,7 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
       if (pgSql.includes('user_tokens')) {
         pgSql += ' ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, created_at = EXCLUDED.created_at';
       } else if (pgSql.includes('users')) {
-        pgSql += ' ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, is_verified=EXCLUDED.is_verified, title=EXCLUDED.title, location=EXCLUDED.location, avatar_url=EXCLUDED.avatar_url, verification_code=EXCLUDED.verification_code, verification_code_expires_at=EXCLUDED.verification_code_expires_at, token_version=EXCLUDED.token_version, password_hash=EXCLUDED.password_hash, password_salt=EXCLUDED.password_salt, saved_urls=EXCLUDED.saved_urls';
+        pgSql += ' ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, is_verified=EXCLUDED.is_verified, title=EXCLUDED.title, location=EXCLUDED.location, avatar_url=EXCLUDED.avatar_url, verification_code=EXCLUDED.verification_code, verification_code_expires_at=EXCLUDED.verification_code_expires_at, token_version=EXCLUDED.token_version, password_hash=EXCLUDED.password_hash, password_salt=EXCLUDED.password_salt, saved_urls=EXCLUDED.saved_urls, tier=EXCLUDED.tier, stripe_customer_id=EXCLUDED.stripe_customer_id, stripe_subscription_id=EXCLUDED.stripe_subscription_id, subscription_status=EXCLUDED.subscription_status, subscription_expires_at=EXCLUDED.subscription_expires_at, subscription_payment_order_id=EXCLUDED.subscription_payment_order_id';
       } else if (pgSql.includes('candidate_analyses')) {
         pgSql += ' ON CONFLICT (user_id) DO UPDATE SET full_name=EXCLUDED.full_name, data_json=EXCLUDED.data_json';
       } else if (pgSql.includes('job_applications')) {
@@ -394,8 +395,8 @@ export class SQLiteDatabase {
         id, name, email, is_verified, title, location, avatar_url, 
         verification_code, verification_code_expires_at, token_version, 
         password_hash, password_salt, saved_urls, tier, stripe_customer_id, 
-        stripe_subscription_id, subscription_status, subscription_expires_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        stripe_subscription_id, subscription_status, subscription_expires_at, subscription_payment_order_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         u.id,
         u.name,
@@ -415,6 +416,7 @@ export class SQLiteDatabase {
         u.stripeSubscriptionId || null,
         u.subscriptionStatus || 'active',
         u.subscriptionExpiresAt || null,
+        u.subscriptionPaymentOrderId || null,
         u.createdAt || new Date().toISOString(),
       ]
     );
@@ -1201,6 +1203,7 @@ export class SQLiteDatabase {
       stripeSubscriptionId: row.stripe_subscription_id || undefined,
       subscriptionStatus: row.subscription_status || 'active',
       subscriptionExpiresAt: row.subscription_expires_at || undefined,
+      subscriptionPaymentOrderId: row.subscription_payment_order_id || undefined,
       savedUrls,
       createdAt: row.created_at,
     };
