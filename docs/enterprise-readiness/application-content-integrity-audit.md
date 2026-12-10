@@ -15,7 +15,7 @@ These outputs could be copied into real job applications. That creates reputatio
 ### ACI-001 — Resume generation converted skills into employment history
 
 **Severity:** High  
-**Status:** Remediation implemented; exact-head CI pending.
+**Status:** Remediation implemented; exact-head CI passed.
 
 The resume generator previously converted LinkedIn achievements and generic candidate strengths into employer/role/duration entries. It also inserted generic implementation claims when repository or portfolio descriptions were missing, and generated generic LinkedIn/LeetCode URLs.
 
@@ -57,6 +57,24 @@ Generated content could be marked as applied without explicit candidate confirma
 
 **Change:** Generated packages carry candidate-review warnings. The reviewer UI requires explicit confirmation before marking an application as applied, resets confirmation when drafts change, and includes warnings in exports. Legacy packages without a recorded review confirmation are also gated.
 
+### ACI-006 — Default sample identity and generated profile URLs could be mistaken for real candidate data
+
+**Severity:** High  
+**Status:** Remediation implemented; exact-head CI passed.
+
+The app preloaded a fictional candidate identity and public profile URLs. Account creation also guessed profile URLs from the user's name, and the optional demo seed could be created in any non-production environment.
+
+**Change:** The app now starts with an empty profile and no preloaded analysis. New accounts store empty source URLs. The local demo seed is generic, has no profile links, and requires explicit development-only opt-in. Sample job templates are labelled as illustrative and cannot be submitted as real job inputs without replacement.
+
+### ACI-007 — Marketing and workflow surfaces overstated product capabilities
+
+**Severity:** High  
+**Status:** Remediation implemented; exact-head CI passed.
+
+The UI included hard-coded ATS percentages, callback predictions, performance benchmarks, a worker SLA, claims of autonomous application submission, and unverified Doodle advisory/calendar services.
+
+**Change:** Unsupported numbers and guarantees were removed. The ATS tool is described as exact keyword overlap only; task telemetry now reports request-bound task records; Doodle is described as an external link only; paid checkout is clearly disabled; and generated drafts require candidate review.
+
 ## Remaining limitations
 
 - AI-generated free-text cover letters, pitches, and platform-specific responses remain drafts; prompt constraints cannot guarantee factual correctness. The review gate is a safeguard, not a substitute for a future claim-to-source validator.
@@ -72,7 +90,7 @@ Regression coverage was added for:
 - Application fallback when the AI provider fails and no candidate evidence exists.
 - ATS keyword filtering and rejection of model-generated scores and callback predictions.
 
-GitHub Actions run `48617846681` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`.
+GitHub Actions run `48619440262` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `c9adeee8353fcd08b688c0d094677be375133155`.
 
 ## Release decision
 
