@@ -289,8 +289,8 @@ Return a valid JSON object matching this schema strictly:
       experienceLevel: parsed.experienceLevel || 'Software Engineer',
       skillsMatrix,
       verifiedEvidence,
-      portfolioDetails: hasPortfolio ? {
-        title: portfolioScrape?.title || 'Personal Portfolio',
+      portfolioDetails: portfolioScrape?.success ? {
+        title: portfolioScrape?.title || '',
         description: portfolioScrape?.description || '',
         bio: portfolioScrape?.bioText || '',
         url: urls.portfolio,
@@ -350,7 +350,7 @@ Return a valid JSON object matching this schema strictly:
 
     // High quality deterministic fallback that strictly respects provided vs unprovided sources
     const skills: Array<{ category: string; skills: string[] }> = [];
-    if (portfolioScrape && portfolioScrape.detectedSkills.length > 0) {
+    if (portfolioScrape?.success && portfolioScrape.detectedSkills.length > 0) {
       skills.push({ category: 'Portfolio Stack', skills: portfolioScrape.detectedSkills.slice(0, 8) });
     }
     if (ghScrape.success && ghScrape.topLanguages.length > 0) {
@@ -362,21 +362,21 @@ Return a valid JSON object matching this schema strictly:
 
     const result: CandidateAnalysis = {
       id: `analysis-${Date.now()}`,
-      fullName: userName || 'Software Engineer',
+      fullName: userName,
       tagline: portfolioScrape?.success && portfolioScrape.title
         ? `Portfolio evidence: ${portfolioScrape.title}`
         : `${userName} — candidate profile pending evidence review`,
       executiveSummary: portfolioScrape?.success
         ? `Available portfolio evidence includes the page “${portfolioScrape.title}” and ${portfolioScrape.projectsFound.length} parsed project entries. Skills and experience should be confirmed against the underlying source material before use.`
         : 'No profile content was successfully retrieved. Add a resume or accessible public profile to produce an evidence-based candidate summary.',
-      experienceLevel: 'Software Engineer',
+      experienceLevel: 'Not established from available evidence',
       skillsMatrix: skills,
       portfolioDetails: hasPortfolio ? {
         title: portfolioScrape?.title || 'Personal Portfolio',
         description: portfolioScrape?.description || '',
         bio: portfolioScrape?.bioText || '',
         url: urls.portfolio,
-        projects: portfolioScrape?.projectsFound || [],
+        projects: portfolioScrape?.success ? portfolioScrape.projectsFound : [],
         detectedSkills: portfolioScrape?.detectedSkills || [],
       } : undefined,
       githubMetrics: hasGithub ? {
@@ -412,7 +412,7 @@ Return a valid JSON object matching this schema strictly:
         globalRankingTopPercent: 'Not Provided / Unlinked',
       },
       linkedinHighlights: {
-        headline: `${userName} - Software Engineer`,
+        headline: 'Not available - LinkedIn profile content is not retrieved by this service',
         yearsOfExp: 0,
         keyAchievements: [],
         industryDomains: [],
@@ -428,14 +428,10 @@ Return a valid JSON object matching this schema strictly:
         technicalDepthScore: 0,
         notableArticles: [],
       },
-      twitterSignals: hasTwitter ? {
-        handle: twHandle,
-        publicBuildingFocus: [],
-        domainAuthority: 'Not Provided',
-      } : {
+      twitterSignals: {
         handle: '',
         publicBuildingFocus: [],
-        domainAuthority: 'Not Provided',
+        domainAuthority: 'Not available - profile content is not retrieved by this service',
       },
       keyStrengths: [],
       competitiveAdvantages: [],
@@ -443,11 +439,11 @@ Return a valid JSON object matching this schema strictly:
       overallMarketFitScore: 0,
       analyzedAt: new Date().toISOString(),
       sourcesAnalyzed: {
-        linkedin: hasLinkedin,
+        linkedin: false,
         github: hasGithub,
         leetcode: hasLeetcode,
         substack: hasSubstack,
-        twitter: hasTwitter,
+        twitter: false,
         portfolio: hasPortfolio,
       },
     };
