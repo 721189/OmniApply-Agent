@@ -398,6 +398,7 @@ export interface AgentTaskLog {
 
 export interface AgentTask {
   taskId: string;
+  userId: string;
   type: 'profile_analysis' | 'application_generation' | 'ats_audit';
   status: 'queued' | 'running' | 'completed' | 'failed';
   progress: number;
