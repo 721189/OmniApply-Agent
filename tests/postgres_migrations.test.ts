@@ -16,7 +16,7 @@ afterAll(async () => {
 
 describe('PostgreSQL migration and tenant-isolation integration', () => {
   it('serializes concurrent migration runners and records each migration exactly once', async () => {
-    const [first, second] = await Promise.all([
+    await Promise.all([
       runPgMigrations(pool),
       runPgMigrations(pool),
     ]);
@@ -27,7 +27,6 @@ describe('PostgreSQL migration and tenant-isolation integration', () => {
     expect(applied.rows.length).toBeGreaterThanOrEqual(7);
     expect(new Set(applied.rows.map((row) => Number(row.version))).size).toBe(applied.rows.length);
     expect(applied.rows.some((row) => Number(row.version) === 7 && row.name === '007_task_owner_isolation')).toBe(true);
-    expect(first.length + second.length).toBeGreaterThanOrEqual(0);
 
     const taskColumn = await pool.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'agent_tasks' AND column_name = 'user_id'"
