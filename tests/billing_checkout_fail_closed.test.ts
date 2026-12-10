@@ -329,6 +329,50 @@ describe('Paid checkout fail-closed contract', () => {
     expect(body.code).toBe('PAID_CHECKOUT_DISABLED');
     expect(body.error).toContain('No payment has been initiated');
   });
+  it('extends a valid paid term when a later captured order is purchased', async () => {
+    const currentExpiry = new Date(Date.now() + 25 * 24 * 60 * 60 * 1000);
+    await db.updateUserSubscription(userId, 'pro', undefined, undefined, 'active', currentExpiry.toISOString());
+
+    const orderId = randomUUID();
+    await db.createPaymentOrderRecord({
+      id: orderId,
+      userId,
+      receipt: `receipt_${orderId.replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    const providerOrderId = `order_${orderId.replace(/-/g, '')}`;
+    expect(await db.attachProviderOrderToPayment({ id: orderId, userId, providerOrderId })).toBe(true);
+
+    expect(await db.activateCapturedPaymentOrder({
+      orderId, userId, paymentId: `pay_${orderId.replace(/-/g, '')}`,
+      amountMinor: 199900, currency: 'INR',
+    })).toBe('activated');
+
+    const renewed = await db.getUserById(userId);
+    const renewedExpiry = new Date(renewed?.subscriptionExpiresAt || 0).getTime();
+    expect(renewed?.tier).toBe('pro');
+    expect(renewedExpiry).toBeGreaterThan(currentExpiry.getTime() + 27 * 24 * 60 * 60 * 1000);
+    expect(renewedExpiry).toBeLessThan(currentExpiry.getTime() + 32 * 24 * 60 * 60 * 1000);
+  });
+
+  it('downgrades an expired paid entitlement during account lookup', async () => {
+    const email = `expired-entitlement-${randomUUID()}@example.org`;
+    const created = await db.createUser('Expired Plan Test', email, 'StrongPassword!2026');
+    await db.verifyEmail(email, created.code);
+    await db.updateUserSubscription(
+      created.user.id, 'executive', undefined, undefined, 'active',
+      new Date(Date.now() - 60 * 1000).toISOString()
+    );
+
+    const expired = await db.getUserById(created.user.id);
+    expect(expired?.tier).toBe('free');
+    expect(expired?.subscriptionStatus).toBe('expired');
+  });
+
   it('serializes concurrent reservations and permits only one active unpaid order per account', async () => {
     const reserve = (id: string) => db.reservePaymentOrderRecord({
       id,
