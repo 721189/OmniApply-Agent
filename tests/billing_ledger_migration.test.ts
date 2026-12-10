@@ -16,6 +16,7 @@ describe('durable payment ledger migration', () => {
 
     const firstRun = runSqliteMigrations(database);
     expect(firstRun.some((migration) => migration.version === 5)).toBe(true);
+    expect(firstRun.some((migration) => migration.version === 6)).toBe(true);
 
     const tables = database.exec(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('payment_orders', 'payment_webhook_events') ORDER BY name"
@@ -35,8 +36,11 @@ describe('durable payment ledger migration', () => {
     expect(columnNames).toContain('provider_payment_id');
     expect(columnNames).toContain('expires_at');
 
+    const userColumns = database.exec('PRAGMA table_info(users)');
+    expect(userColumns[0]?.values.map((row) => row[1])).toContain('subscription_payment_order_id');
+
     const secondRun = runSqliteMigrations(database);
-    expect(secondRun.some((migration) => migration.version === 5)).toBe(false);
+    expect(secondRun.some((migration) => migration.version === 5 || migration.version === 6)).toBe(false);
   });
 
   it('does not mark a partially applied payment migration as successful', async () => {
