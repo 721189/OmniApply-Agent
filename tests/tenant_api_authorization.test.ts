@@ -1,0 +1,153 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import http from 'node:http';
+import { createApp } from '../server/app';
+import { db } from '../server/sqlite_db';
+
+describe('Cross-account API authorization matrix', () => {
+  let server: http.Server;
+  let serverUrl: string;
+
+  beforeAll(async () => {
+    const app = await createApp();
+    server = http.createServer(app);
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address() as { port: number };
+        serverUrl = `http://127.0.0.1:${address.port}`;
+        resolve();
+      });
+    });
+  });
+
+  afterAll(async () => {
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('isolates profile, saved URLs, jobs, tasks, activity, exports and job actions', async () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const owner = await db.createUser('Resource Owner', `resource-owner-${suffix}@example.org`, 'StrongPass123!');
+    const other = await db.createUser('Other Account', `resource-other-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(owner.user.email, owner.code);
+    await db.verifyEmail(other.user.email, other.code);
+
+    const ownerId = owner.user.id;
+    const otherHeaders = { Authorization: `Bearer ${other.token}` };
+    const ownerHeaders = { Authorization: `Bearer ${owner.token}` };
+
+    await db.saveAnalysis({
+      userId: ownerId,
+      fullName: 'Private Candidate',
+      tagline: 'Private profile evidence',
+      keyStrengths: ['private-skill'],
+    } as any);
+    await db.saveUserUrls(ownerId, { github: 'https://github.com/private-owner' } as any);
+    await db.logActivity(ownerId, 'Private owner event', 'profile', 'owner-only activity');
+    const jobId = `owner-job-${suffix}`;
+    await db.saveJob({
+      id: jobId,
+      userId: ownerId,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      jobTitle: 'Private Role',
+      companyName: 'Private Employer',
+      targetPlatform: 'wellfound',
+      jobDescription: 'Owner-only description',
+      status: 'prepared',
+      applicationPackage: { coverLetter: 'Owner-only application content' },
+    } as any);
+    const taskId = `owner-task-${suffix}`;
+    await db.saveTask({
+      taskId,
+      userId: ownerId,
+      type: 'profile_analysis',
+      status: 'completed',
+      progress: 100,
+      currentStage: 'Complete',
+      workerId: 'test-worker',
+      createdAt: new Date().toISOString(),
+      logs: [],
+      result: { secret: 'owner-task-secret' },
+    } as any);
+
+    const [analysis, jobs, urls, task, logs] = await Promise.all([
+      fetch(`${serverUrl}/api/candidate-analysis`, { headers: otherHeaders }),
+      fetch(`${serverUrl}/api/jobs`, { headers: otherHeaders }),
+      fetch(`${serverUrl}/api/profile-urls`, { headers: otherHeaders }),
+      fetch(`${serverUrl}/api/tasks/${taskId}`, { headers: otherHeaders }),
+      fetch(`${serverUrl}/api/activity/logs`, { headers: otherHeaders }),
+    ]);
+
+    expect(analysis.status).toBe(200);
+    expect(await analysis.json()).toEqual({ analysis: null });
+    expect(jobs.status).toBe(200);
+    expect((await jobs.json()).jobs).toEqual([]);
+    expect(urls.status).toBe(200);
+    expect((await urls.json()).urls).toBeNull();
+    expect(task.status).toBe(404);
+    expect(JSON.stringify(await logs.json())).not.toContain('owner-only activity');
+
+    const jobPaths = [
+      { method: 'GET', path: `/api/jobs/${jobId}/ics` },
+      { method: 'PATCH', path: `/api/jobs/${jobId}`, body: { jobTitle: 'Attacker edit' } },
+      { method: 'PATCH', path: `/api/jobs/${jobId}/status`, body: { status: 'applied' } },
+      { method: 'PATCH', path: `/api/jobs/${jobId}/offer`, body: { offerDetails: { amount: 1 } } },
+      { method: 'DELETE', path: `/api/jobs/${jobId}` },
+    ];
+
+    for (const item of jobPaths) {
+      const response = await fetch(`${serverUrl}${item.path}`, {
+        method: item.method,
+        headers: { ...otherHeaders, ...(item.body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(item.body ? { body: JSON.stringify(item.body) } : {}),
+      });
+      expect(response.status, `${item.method} ${item.path}`).toBe(404);
+    }
+
+    const crossAccountChat = await fetch(`${serverUrl}/api/chat/message`, {
+      method: 'POST',
+      headers: { ...otherHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Tell me about this role', referencedJobId: jobId }),
+    });
+    expect(crossAccountChat.status).toBe(404);
+    expect(await db.getChatHistory(otherId)).toEqual([]);
+
+    const ownerJob = await db.getJobForUser(jobId, ownerId);
+    expect(ownerJob?.jobTitle).toBe('Private Role');
+    expect(ownerJob?.userId).toBe(ownerId);
+    expect(await db.getTaskForUser(taskId, ownerId)).toBeDefined();
+  });
+
+  it('does not allow profile update mass assignment to change account identity or privileges', async () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const account = await db.createUser('Profile Owner', `profile-owner-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(account.user.email, account.code);
+
+    const response = await fetch(`${serverUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${account.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: 'Updated Display Name',
+        id: 'attacker-id',
+        email: 'attacker@example.org',
+        isVerified: false,
+        tier: 'executive',
+        subscriptionStatus: 'active',
+        passwordHash: 'attacker-controlled',
+        tokenVersion: 999,
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    const stored = await db.getUserById(account.user.id);
+    expect(stored?.name).toBe('Updated Display Name');
+    expect(stored?.id).toBe(account.user.id);
+    expect(stored?.email).toBe(account.user.email);
+    expect(stored?.isVerified).toBe(true);
+    expect(stored?.tier).not.toBe('executive');
+    expect(stored?.passwordHash).not.toBe('attacker-controlled');
+    expect(stored?.tokenVersion).not.toBe(999);
+  });
+});
