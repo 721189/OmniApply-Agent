@@ -143,7 +143,7 @@ describe('Paid checkout fail-closed contract', () => {
       .update(`${providerOrderId}|${paymentId}`)
       .digest('hex');
     const realFetch = globalThis.fetch.bind(globalThis);
-    const providerFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const providerFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       new Response(JSON.stringify({
         id: paymentId,
         order_id: providerOrderId,
