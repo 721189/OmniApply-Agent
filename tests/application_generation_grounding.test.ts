@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CandidateAnalysis } from '../src/types';
+import { generateContentWithFallback } from '../server/services/gemini';
 
 vi.mock('../server/services/gemini', () => ({
   generateContentWithFallback: vi.fn(async () => {
@@ -66,6 +67,70 @@ const emptyCandidate: CandidateAnalysis = {
 };
 
 describe('Application generation fallback evidence integrity', () => {
+  it('overrides model-generated ATS scores and project claims with source-derived data', async () => {
+    vi.mocked(generateContentWithFallback).mockResolvedValueOnce({
+      text: JSON.stringify({
+        coverLetter: 'I led a team and improved latency by 90%.',
+        elevatorPitch: 'Senior engineer with ten years of production experience.',
+        platformSpecific: {},
+        screeningQuestions: [],
+        atsReport: {
+          score: 99,
+          matchedKeywords: ['TypeScript'],
+          missingKeywords: [],
+          strengths: ['Proven leadership'],
+          recommendations: [],
+          executiveAlignmentSummary: '99% fit',
+        },
+        keyProjectsShowcase: [{
+          projectName: 'Fake Distributed Pipeline',
+          relevanceToRole: 'High',
+          sourcePlatform: 'GitHub',
+          summary: 'Processed millions of events.',
+        }],
+        tailoredBio: 'Senior production engineer and technical leader.',
+      }),
+    } as any);
+
+    const candidate: CandidateAnalysis = {
+      ...emptyCandidate,
+      skillsMatrix: [{ category: 'Languages', skills: ['TypeScript'] }],
+      githubMetrics: {
+        ...emptyCandidate.githubMetrics,
+        username: 'jordan-dev',
+        totalRepos: 1,
+        topLanguages: ['TypeScript'],
+        featuredRepos: [{
+          repoName: 'safe-repo',
+          stars: 0,
+          forks: 0,
+          primaryLanguage: 'TypeScript',
+          description: 'A small candidate project.',
+          architecturalHighlights: '',
+        }],
+      },
+      sourcesAnalyzed: { ...emptyCandidate.sourcesAnalyzed, github: true },
+    };
+
+    const result = await generateApplicationPackage(
+      candidate,
+      'Software Engineer',
+      'Example Co',
+      'linkedin',
+      'Requires TypeScript experience.'
+    );
+
+    expect(result.candidateReviewRequired).toBe(true);
+    expect(result.atsReport.score).toBe(0);
+    expect(result.atsReport.strengths).toEqual([]);
+    expect(result.keyProjectsShowcase.map((project) => project.projectName)).toEqual(['safe-repo']);
+    expect(result.keyProjectsShowcase[0].summary).toContain('A small candidate project.');
+    expect(result.tailoredBio).toContain('TypeScript');
+    expect(result.tailoredBio).not.toContain('Senior production engineer');
+    // AI narrative remains a draft; the reviewer gate must remain enabled.
+    expect(result.draftWarnings?.some((warning) => warning.includes('Review every first-person factual claim'))).toBe(true);
+  });
+
   it('does not invent candidate experience, projects, or performance claims when AI provider fails', async () => {
     const result = await generateApplicationPackage(
       emptyCandidate,
