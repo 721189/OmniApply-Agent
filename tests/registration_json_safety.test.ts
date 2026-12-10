@@ -147,8 +147,19 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const originalResendKey = process.env.RESEND_API_KEY;
     const originalJwtSecret = process.env.JWT_SECRET;
+    const originalRateUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const originalRateToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const originalFetch = globalThis.fetch;
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = 'test-only-production-secret-for-otp-regression';
+    process.env.UPSTASH_REDIS_REST_URL = 'https://rate-limit.test';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('https://rate-limit.test')) {
+        return new Response(JSON.stringify({ result: 1 }), { status: 200 });
+      }
+      return originalFetch(input, init);
+    };
     delete process.env.RESEND_API_KEY;
     const email = `production-otp-${Date.now()}@example.com`;
 
@@ -187,8 +198,13 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
       const unknown = await unknownResponse.json();
       expect(unknown.message).toBe(resent.message);
     } finally {
+      globalThis.fetch = originalFetch;
       if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = originalNodeEnv;
+      if (originalRateUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = originalRateUrl;
+      if (originalRateToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = originalRateToken;
       if (originalResendKey === undefined) delete process.env.RESEND_API_KEY;
       else process.env.RESEND_API_KEY = originalResendKey;
       if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
