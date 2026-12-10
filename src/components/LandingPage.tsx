@@ -330,7 +330,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Razorpay Secure Payments (UPI & Cards)</span>
+            <span>Payment integration planned; checkout is not yet available</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -614,12 +614,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-xs text-slate-400 mt-1">GitHub, LeetCode, LinkedIn, Substack, X</p>
             </div>
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">100% Real</div>
-              <p className="text-xs text-slate-400 mt-1">Grounded in your actual code and repos</p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">Source-aware</div>
+              <p className="text-xs text-slate-400 mt-1">Uses connected profiles and repositories</p>
             </div>
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">0 Fake Claims</div>
-              <p className="text-xs text-slate-400 mt-1">No invented experience or hallucinated libraries</p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">Review first</div>
+              <p className="text-xs text-slate-400 mt-1">Check generated details before you share</p>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-extrabold text-purple-400 font-mono">Multi-Format</div>
@@ -808,13 +808,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-6">
                 <Calendar className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Razorpay & Doodle Scheduling</h3>
+              <h3 className="text-lg font-bold text-white mb-2">Advisory & session scheduling</h3>
               <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                Frictionless payment processing with instant UPI (Google Pay, PhonePe, Paytm), NetBanking, and USD cards via Razorpay. Direct Doodle booking for 1:1 strategy and mock interview sessions.
+                Explore advisory-session scheduling and booking details. Paid checkout is not enabled while payment and subscription safeguards are being completed.
               </p>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
-              <span className="text-purple-300 font-mono">Instant UPI & Doodle Sync</span>
+              <span className="text-purple-300 font-mono">Session scheduling</span>
               <RazorpayBadge />
             </div>
           </div>
@@ -1008,7 +1008,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="space-y-2.5 mb-8 text-xs text-slate-200">
                 <div className="flex items-center gap-2 font-medium">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span><strong>Unlimited</strong> AI Job Dossiers</span>
+                  <span>Expanded AI job dossier access</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
@@ -1016,7 +1016,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span>Continuous 95%+ ATS Optimization</span>
+                  <span>ATS keyword and requirement alignment</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
@@ -1024,7 +1024,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span><strong>Unlimited</strong> AI Copilot Chat</span>
+                  <span>Expanded AI Copilot access</span>
                 </div>
               </div>
             </div>
@@ -1033,7 +1033,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onOpenPricing}
               className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Upgrade via Razorpay</span>
+              <span>View plan details</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1092,11 +1092,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="mt-8 p-4 rounded-2xl bg-slate-950 border border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-6xl mx-auto text-xs text-slate-400">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
-            <span>Secured with Razorpay 256-bit encryption. Instant UPI (Google Pay, PhonePe, Paytm), NetBanking & Global Cards.</span>
+            <span>Paid checkout is currently disabled while payment verification, renewals, and customer protections are completed.</span>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
             <Smartphone className="h-4 w-4 text-indigo-400" />
-            <span>Cancel Anytime • Transparent Pricing</span>
+            <span>INR pricing • Checkout not yet available</span>
           </div>
         </div>
       </section>
