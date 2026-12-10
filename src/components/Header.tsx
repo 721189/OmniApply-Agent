@@ -69,18 +69,18 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
-      {/* Market Launch Banner */}
+      {/* Product positioning banner */}
       <div className="bg-gradient-to-r from-indigo-950 via-slate-950 to-purple-950 border-b border-indigo-500/20 text-[11px] py-1 px-4 text-center flex items-center justify-center gap-3">
         <span className="flex items-center gap-1.5 text-indigo-200">
           <Sparkles className="h-3 w-3 text-amber-400" />
-          <span><strong>OmniApply v2.0 Commercial Release:</strong> Autonomous Career Agent tailored to your real GitHub & code</span>
+          <span><strong>Make your next move with clarity.</strong> Career tools grounded in the work you can actually show</span>
         </span>
         {onOpenAtsScan && (
           <button
             onClick={onOpenAtsScan}
             className="underline text-indigo-300 hover:text-white font-semibold cursor-pointer ml-1"
           >
-            Free Instant ATS Scan →
+            Try the free ATS scan →
           </button>
         )}
       </div>
@@ -101,11 +101,11 @@ export const Header: React.FC<HeaderProps> = ({
                   OmniApply <span className="text-indigo-400 font-extrabold">AI</span>
                 </span>
                 <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                  Autonomous Agent
+                  Career workspace
                 </span>
               </div>
               <p className="hidden sm:block text-[11px] text-slate-400 font-medium">
-                Multi-Platform Career Intelligence & Application Engine
+                Your experience. Your next opportunity.
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>1. Profile Intelligence</span>
+              <span>Profile</span>
               {hasAnalysis && (
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
               )}
@@ -136,7 +136,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Briefcase className="h-3.5 w-3.5" />
-              <span>2. Application Studio</span>
+              <span>Application Studio</span>
             </button>
 
             <button
@@ -148,7 +148,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <FileCheck className="h-3.5 w-3.5" />
-              <span>3. Package Inspector</span>
+              <span>Review</span>
               {hasPreparedPackage && (
                 <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 text-[10px] rounded border border-emerald-500/40">
                   Ready
@@ -165,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Clock className="h-3.5 w-3.5" />
-              <span>4. Saved Jobs</span>
+              <span>Job tracker</span>
               {savedJobsCount > 0 && (
                 <span className="px-1.5 py-0.5 bg-slate-800 text-slate-200 text-[10px] font-bold rounded-full">
                   {savedJobsCount}
@@ -180,10 +180,10 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-emerald-600/90 text-white shadow-md shadow-emerald-600/20'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
               }`}
-              title="Async Pipeline Worker & Telemetry"
+              title="Background activity and task status"
             >
               <Cpu className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Workers</span>
+              <span>Activity</span>
             </button>
           </nav>
 
@@ -326,7 +326,7 @@ export const Header: React.FC<HeaderProps> = ({
               activeTab === 'profile' ? 'bg-indigo-600 text-white' : 'text-slate-300 bg-slate-800/50'
             }`}
           >
-            1. Profile Hub
+            Profile
           </button>
           <button
             onClick={() => handleTabChange('studio')}
@@ -334,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({
               activeTab === 'studio' ? 'bg-indigo-600 text-white' : 'text-slate-300 bg-slate-800/50'
             }`}
           >
-            2. Job Studio
+            Studio
           </button>
           <button
             onClick={() => handleTabChange('review')}
@@ -342,7 +342,7 @@ export const Header: React.FC<HeaderProps> = ({
               activeTab === 'review' ? 'bg-indigo-600 text-white' : 'text-slate-300 bg-slate-800/50'
             }`}
           >
-            3. Package Review
+            Review
           </button>
           <button
             onClick={() => handleTabChange('tracker')}
@@ -350,7 +350,7 @@ export const Header: React.FC<HeaderProps> = ({
               activeTab === 'tracker' ? 'bg-indigo-600 text-white' : 'text-slate-300 bg-slate-800/50'
             }`}
           >
-            4. Saved ({savedJobsCount})
+            Tracker ({savedJobsCount})
           </button>
           <button
             onClick={() => handleTabChange('telemetry')}
