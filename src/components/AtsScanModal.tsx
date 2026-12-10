@@ -102,7 +102,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
 
     setErrorMessage(null);
     setIsScanning(true);
-    setScanStage('Parsing resume tokens & ATS structure...');
+    setScanStage('Comparing supplied resume and job-description keywords...');
 
     const stageTimer1 = setTimeout(() => {
       setScanStage('Cross-referencing 200+ recruiter keywords & skills...');
@@ -132,12 +132,12 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to complete ATS scan');
+        throw new Error(data.error || 'Failed to complete keyword review');
       }
 
       setScanResult(data.result);
     } catch (err: any) {
-      console.error('[ATS Scan Error]:', err);
+      console.error('[Keyword Review Error]:', err);
       setErrorMessage(err.message || 'Error processing scan. Please retry.');
     } finally {
       clearTimeout(stageTimer1);
@@ -229,7 +229,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="text-base font-bold text-white">
-                        ATS Audit for {targetRole || 'Target Role'}
+                        Keyword Review for {targetRole || 'Target Role'}
                       </h3>
                       <span className="text-xs text-slate-400">@ {companyName || 'Target Company'}</span>
                     </div>
@@ -269,7 +269,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                   <div className="flex items-center gap-2 mb-3">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                      Matched ATS Keywords ({scanResult.matchedKeywords.length})
+                      Exact Matched Terms ({scanResult.matchedKeywords.length})
                     </h4>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -325,7 +325,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800 space-y-2">
                   <h4 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Critical Gaps & Parser Vulnerabilities</span>
+                    <span>Missing Terms & Review Notes</span>
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-300">
                     {scanResult.criticalGaps.map((gap, i) => (
