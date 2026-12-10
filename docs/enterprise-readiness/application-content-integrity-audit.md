@@ -72,7 +72,7 @@ Regression coverage was added for:
 - Application fallback when the AI provider fails and no candidate evidence exists.
 - ATS keyword filtering and rejection of model-generated scores and callback predictions.
 
-The latest exact-head GitHub Actions run must pass before this audit tranche is considered validated.
+GitHub Actions run `48617846681` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`.
 
 ## Release decision
 
