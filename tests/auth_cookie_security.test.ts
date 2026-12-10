@@ -41,7 +41,7 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
     const data = await res.json();
     expect(data.user).toBeDefined();
     expect(data.user.email).toBe(testEmail);
-    expect(data.code).toMatch(/^\\d{6}$/);
+    expect(data.code).toMatch(/^\d{6}$/);
     const verification = await fetch(`${serverUrl}/api/auth/verify-email`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
