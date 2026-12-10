@@ -81,7 +81,7 @@ The inspected request logging is console-based and does not demonstrate centrali
 
 ## Release decision
 
-The rate-limit, cookie-parser, password-hash upgrade, profile-default, task-failure-state, candidate-evidence, request-input, and product-disclosure remediations passed exact-head GitHub Actions run `48619440262` on `c9adeee8353fcd08b688c0d094677be375133155`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
+The rate-limit, cookie-parser, password-hash upgrade, profile-default, task-failure-state, candidate-evidence, request-input, and product-disclosure remediations passed exact-head GitHub Actions run `48620825672` on `a4f64519e6ba6ce867a9a6277745ec884eeea0b4`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
 
 
 ### RT-008 — main branch is not protected
@@ -107,3 +107,22 @@ The account-creation path derived LinkedIn, GitHub, LeetCode, Substack, and X UR
 **Status:** Remediation implemented; exact-head CI passed.
 
 Registration and password changes now enforce a 12–128 character range. The demo account seed is no longer created in test, staging, or production by default, and the login UI no longer exposes a demo password hint.
+
+
+### RT-011 — Browser security headers were incomplete
+
+**Severity:** Medium  
+**Status:** Remediation implemented; exact-head CI passed.
+
+The runtime previously omitted several browser security headers and exposed the Express fingerprint header.
+
+**Change:** Express fingerprinting is disabled. Responses now set X-Frame-Options DENY, X-Content-Type-Options, Permissions-Policy, COOP/CORP, referrer policy, and production HSTS. A production Content Security Policy is currently **Report-Only** until browser resource requirements are checked; it is not yet an enforced CSP. Production proxy trust is configured for the platform's reverse proxy.
+
+**Tests:** Added response-header coverage, including production HSTS and CSP Report-Only.
+
+### RT-012 — Static security analysis was not configured
+
+**Severity:** Medium  
+**Status:** Remediation implemented; CodeQL workflow completed.
+
+A scheduled CodeQL workflow now analyzes JavaScript and TypeScript on pushes to main, pull requests, and a weekly schedule. CodeQL run 48620841319 and push run 48620825821 completed successfully and uploaded analysis results. This means the analysis workflow ran; it does not mean every resulting alert has been triaged or that the code is vulnerability-free. Review the repository's Security / Code scanning alerts before release.
