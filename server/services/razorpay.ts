@@ -74,7 +74,7 @@ export function getRazorpayConfig(): RazorpayConfig {
   ).trim();
 
   return {
-    keyId: isConfigured ? keyId : 'rzp_test_omniapply_preview',
+    keyId,
     keySecret: isConfigured ? keySecret : 'rzp_test_secret_preview',
     isConfigured,
     isSandbox: !isConfigured,
@@ -107,7 +107,7 @@ export interface RazorpayOrderResult {
 
 /**
  * Creates a Razorpay Order
- * If live credentials are missing, returns a seamless sandbox order for local & preview testing.
+ * Creates a live Razorpay order. Never fabricates a sandbox order.
  */
 export async function createRazorpayOrder(params: CreateOrderParams): Promise<RazorpayOrderResult> {
   const config = getRazorpayConfig();
@@ -165,25 +165,14 @@ export async function createRazorpayOrder(params: CreateOrderParams): Promise<Ra
         };
       } else {
         const errorText = await response.text();
-        console.warn('[Razorpay API Warning]: Failed to create live order, falling back to sandbox mode:', errorText);
+        console.error('[Razorpay API Error]: Order creation failed:', errorText);
       }
     } catch (apiErr: any) {
-      console.warn('[Razorpay Network Notice]: Falling back to local sandbox order:', apiErr.message);
+      console.error('[Razorpay Network Error]: Order creation failed:', apiErr.message);
     }
   }
 
-  // Local / Development / Preview Sandbox Mode
-  const sandboxOrderId = `order_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-  return {
-    id: sandboxOrderId,
-    orderId: sandboxOrderId,
-    amount: finalAmount,
-    currency,
-    receipt,
-    status: 'created',
-    sandbox: true,
-    keyId: config.keyId,
-  };
+  throw new Error('Razorpay is not configured or order creation failed; paid checkout is unavailable.');
 }
 
 /**
@@ -216,12 +205,9 @@ export function verifyRazorpayPaymentSignature(
     return false;
   }
 
-  // If in sandbox mode or synthetic test signature
-  if (orderId.startsWith('order_') && (!config.isConfigured || signature.startsWith('sig_sandbox_') || signature === 'valid_test_signature')) {
-    if (signature === 'forged_invalid_signature') {
-      return false;
-    }
-    return true;
+  // Synthetic sandbox IDs/signatures are never proof of a real payment.
+  if (!config.isConfigured || !signature || orderId.startsWith('order_')) {
+    return false;
   }
 
   try {

@@ -41,6 +41,13 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
     const data = await res.json();
     expect(data.user).toBeDefined();
     expect(data.user.email).toBe(testEmail);
+    expect(data.code).toMatch(/^\d{6}$/);
+    const verification = await fetch(`${serverUrl}/api/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, code: data.code }),
+    });
+    expect(verification.status).toBe(200);
     // Security check: JSON response MUST NOT contain the session token
     expect((data as any).token).toBeUndefined();
 
@@ -76,5 +83,42 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=Lax');
   });
+  it('rejects cross-origin and originless cookie-authenticated state changes in production', async () => {
+    const loginResponse = await fetch(`${serverUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmail, password: testPass }),
+    });
+    expect(loginResponse.status).toBe(200);
+    const setCookie = loginResponse.headers.get('set-cookie');
+    expect(setCookie).toBeDefined();
+    const sessionCookie = setCookie!.split(';')[0];
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const noOrigin = await fetch(`${serverUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: sessionCookie },
+      });
+      expect(noOrigin.status).toBe(403);
+
+      const crossOrigin = await fetch(`${serverUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: sessionCookie, Origin: 'https://attacker.example' },
+      });
+      expect(crossOrigin.status).toBe(403);
+
+      const sameOrigin = await fetch(`${serverUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: sessionCookie, Origin: serverUrl },
+      });
+      expect(sameOrigin.status).toBe(200);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
 });
 

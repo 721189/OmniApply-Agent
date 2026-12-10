@@ -202,6 +202,7 @@ export default function App() {
     const mockTaskId = `task-analysis-${Math.random().toString(36).substring(2, 9)}`;
     const tempTask: AgentTask = {
       taskId: mockTaskId,
+      userId: currentUser?.id || 'guest',
       type: 'profile_analysis',
       status: 'running',
       progress: 15,
@@ -289,6 +290,7 @@ export default function App() {
     const mockTaskId = `task-appgen-${Math.random().toString(36).substring(2, 9)}`;
     const tempTask: AgentTask = {
       taskId: mockTaskId,
+      userId: currentUser?.id || 'guest',
       type: 'application_generation',
       status: 'running',
       progress: 20,

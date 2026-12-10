@@ -36,6 +36,20 @@ describe('OTP 15-Minute Expiration Logic', () => {
     expect(updated?.verificationCodeExpiresAt).toBeUndefined();
   });
 
+  it('should reject universal demo codes and only accept the issued one-time code', async () => {
+    const email = `no-master-code-${Date.now()}@example.org`;
+    const created = await db.createUser('OTP Security User', email, 'StrongPass123!');
+    const stored = await db.getUserByEmail(email);
+    expect(stored).toBeDefined();
+    stored!.verificationCode = '987654';
+    stored!.verificationCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    await db.insertUserRecord(stored!);
+
+    expect((await db.verifyEmail(email, '123456')).success).toBe(false);
+    expect((await db.verifyEmail(email, '000000')).success).toBe(false);
+    expect((await db.verifyEmail(email, '987654')).success).toBe(true);
+  });
+
   it('should reject verification when code has expired past 15-minute validity window', async () => {
     const expiredEmail = `expired-${Date.now()}@example.org`;
     const res = await db.createUser('Expired User', expiredEmail, 'StrongPass123!');

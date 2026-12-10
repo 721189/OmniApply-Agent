@@ -24,43 +24,32 @@ describe('Razorpay & Doodle Integration Service', () => {
     expect(links.pollUrl).toContain(encodeURIComponent('Interview Availability: Tech Candidate - Meta Technical Screen'));
   });
 
-  it('should create a Razorpay order in sandbox/live mode', async () => {
-    const order = await createRazorpayOrder({
-      tier: 'pro',
-      cycle: 'monthly',
-      currency: 'INR',
-      userId: 'test_user_123',
-      email: 'candidate@test.com',
-    });
-
-    expect(order).toBeDefined();
-    expect(order.orderId).toBeDefined();
-    expect(order.orderId).toMatch(/^order_/);
-    expect(order.amount).toBe(199900); // INR 1,999 in paise
-    expect(order.currency).toBe('INR');
+  it('must not fabricate sandbox orders when live Razorpay credentials are unavailable', async () => {
+    const previousKey = process.env.RAZORPAY_KEY_ID;
+    const previousSecret = process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    try {
+      await expect(createRazorpayOrder({
+        tier: 'pro',
+        cycle: 'monthly',
+        currency: 'INR',
+        userId: 'test_user_123',
+      })).rejects.toThrow(/not configured|order creation failed/i);
+    } finally {
+      if (previousKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = previousKey;
+      if (previousSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = previousSecret;
+    }
   });
 
-  it('should support USD orders for international candidates', async () => {
-    const order = await createRazorpayOrder({
-      tier: 'executive',
-      cycle: 'quarterly',
-      currency: 'USD',
-      userId: 'test_user_123',
-    });
-
-    expect(order).toBeDefined();
-    expect(order.orderId).toBeDefined();
-    expect(order.amount).toBe(7200); // USD 72 in cents
-    expect(order.currency).toBe('USD');
-  });
-
-  it('should verify payment signature in sandbox mode', () => {
-    const isValid = verifyRazorpayPaymentSignature(
+  it('must reject synthetic sandbox signatures', () => {
+    expect(verifyRazorpayPaymentSignature(
       'order_sandbox_12345',
       'pay_sandbox_67890',
       'sig_sandbox_verified'
-    );
-    expect(isValid).toBe(true);
+    )).toBe(false);
   });
 
   it('should reject forged payment signatures', () => {

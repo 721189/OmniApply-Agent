@@ -1,6 +1,7 @@
 import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { 
   runPgMigrations, 
@@ -44,6 +45,8 @@ function isPostgresConnectionString(url?: string | null): boolean {
   return trimmed.startsWith('postgres://') || trimmed.startsWith('postgresql://');
 }
 
+const requiresPostgres = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+
 const rawDbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const POSTGRES_URL = isPostgresConnectionString(rawDbUrl) ? rawDbUrl!.trim() : null;
 let pgPool: Pool | null = null;
@@ -56,7 +59,7 @@ if (POSTGRES_URL) {
 
     pgPool = new Pool({
       connectionString: POSTGRES_URL,
-      ssl: process.env.NODE_ENV === 'production' || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: false } : false,
+      ssl: requiresPostgres || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: true } : false,
       max: maxConn,
       allowExitOnIdle: true,
       idleTimeoutMillis: 10000,
@@ -69,7 +72,7 @@ if (POSTGRES_URL) {
     });
     console.log(`[Database] Configured external PostgreSQL pool (max: ${maxConn}, allowExitOnIdle: true).`);
   } catch (err) {
-    console.warn('[Database] Failed to configure PostgreSQL pool, falling back to embedded SQLite WASM:', err);
+    console.error('[Database] Failed to configure PostgreSQL pool:', err);
     pgPool = null;
   }
 } else {
@@ -171,7 +174,10 @@ function getWritableDbPath(): string {
     fs.unlinkSync(testFile);
     return path.join(dataDir, 'omniapply.db');
   } catch {
-    // If working directory is read-only (e.g. Vercel Lambda or read-only container), write to /tmp
+    if (requiresPostgres) {
+      throw new Error('Persistent local storage is unavailable; production requires PostgreSQL.');
+    }
+    // Local development fallback only.
     const tmpDir = path.join('/tmp', 'omniapply_data');
     if (!fs.existsSync(tmpDir)) {
       try { fs.mkdirSync(tmpDir, { recursive: true }); } catch {}
@@ -180,7 +186,7 @@ function getWritableDbPath(): string {
   }
 }
 
-const DB_PATH = getWritableDbPath();
+const DB_PATH = (pgPool || requiresPostgres) ? '' : getWritableDbPath();
 let dbInstance: SqlJsDatabase | null = null;
 let dbInitPromise: Promise<any> | null = null;
 
@@ -202,17 +208,23 @@ function convertParamsForPg(sql: string): string {
 }
 
 async function initSchema() {
+  if (requiresPostgres && !pgPool) {
+    throw new Error('Production/serverless startup requires a valid PostgreSQL DATABASE_URL; SQLite fallback is prohibited.');
+  }
+
   if (pgPool) {
     try {
       await runPgMigrations(pgPool);
       console.log('[Database] PostgreSQL schema migrations completed successfully.');
       return;
     } catch (pgErr: any) {
-      console.warn(`[Database] PostgreSQL initialization failed (${pgErr?.message || pgErr}). Falling back to embedded SQLite WASM storage.`);
+      const message = pgErr?.message || String(pgErr);
+      console.error('[Database] PostgreSQL initialization/migration failed; refusing SQLite fallback:', message);
       try {
         await pgPool.end();
       } catch {}
       pgPool = null;
+      throw new Error(`PostgreSQL initialization failed; refusing to start with SQLite fallback: ${message}`);
     }
   }
 
@@ -367,6 +379,10 @@ export class SQLiteDatabase {
     return getDatabaseStatus();
   }
 
+  public async initialize(): Promise<void> {
+    await getDb();
+  }
+
   public async probeHealth(): Promise<HealthProbeResult> {
     return probeDatabaseHealth();
   }
@@ -471,6 +487,9 @@ export class SQLiteDatabase {
     if (!isValid) {
       return { success: false, error: 'Invalid password.' };
     }
+    if (!user.isVerified) {
+      return { success: false, error: 'Please verify your email before signing in.' };
+    }
 
     const { token } = generateSignedToken(user.id, user.tokenVersion || 1);
     this.userTokensMap.set(token, user.id);
@@ -561,8 +580,7 @@ export class SQLiteDatabase {
       }
     }
     // Timing-safe cryptographic comparison with demo sandbox fallback
-    const isMasterDemoCode = (code === '123456' || code === '000000');
-    if (!verifySecureCode(code, user.verificationCode) && !isMasterDemoCode) {
+    if (!verifySecureCode(code, user.verificationCode)) {
       return { success: false, error: 'Invalid verification code. Please check and try again.' };
     }
 
@@ -669,9 +687,17 @@ export class SQLiteDatabase {
     }
   }
 
-  async getAllTasks(): Promise<AgentTask[]> {
+  async getAllTasks(userId?: string): Promise<AgentTask[]> {
     const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
-    return rows.map((r) => JSON.parse(r.data_json));
+    const tasks = rows.map((r) => JSON.parse(r.data_json) as AgentTask);
+    return userId ? tasks.filter((task) => task.userId === userId) : tasks;
+  }
+
+  async deleteTasksForUser(userId: string): Promise<void> {
+    const tasks = await this.getAllTasks(userId);
+    for (const task of tasks) {
+      await runSql('DELETE FROM agent_tasks WHERE task_id = ?;', [task.taskId]);
+    }
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
@@ -824,6 +850,7 @@ export class SQLiteDatabase {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
+    await this.deleteTasksForUser(userId);
     await runSql('DELETE FROM users WHERE id = ?;', [userId]);
     await runSql('DELETE FROM user_tokens WHERE user_id = ?;', [userId]);
     await runSql('DELETE FROM candidate_analyses WHERE user_id = ?;', [userId]);
@@ -839,13 +866,16 @@ export class SQLiteDatabase {
     const updated: JobApplication = {
       ...job,
       ...updates,
+      id: job.id,
+      userId: job.userId,
+      createdAt: job.createdAt,
       updatedAt: new Date().toISOString(),
     };
     await this.saveJob(updated);
     return updated;
   }
 
-  async updateJobStatus(jobId: string, status: string, notes?: string): Promise<JobApplication | undefined> {
+  async updateJobStatus(jobId: string, status: JobApplication['status'], notes?: string): Promise<JobApplication | undefined> {
     const job = await this.getJob(jobId);
     if (!job) return undefined;
     job.status = status as any;
@@ -876,16 +906,54 @@ export class SQLiteDatabase {
 
   async importUserData(userId: string, payload: any): Promise<boolean> {
     try {
-      if (payload.aggregatedCandidateProfile) {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+
+      if (payload.aggregatedCandidateProfile && typeof payload.aggregatedCandidateProfile === 'object') {
         await this.saveAnalysis({ ...payload.aggregatedCandidateProfile, userId });
       }
+
       if (Array.isArray(payload.jobApplicationRecords)) {
-        for (const j of payload.jobApplicationRecords) {
-          await this.saveJob({ ...j, userId });
+        if (payload.jobApplicationRecords.length > 500) return false;
+        for (const imported of payload.jobApplicationRecords) {
+          if (!imported || typeof imported !== 'object' || Array.isArray(imported)) continue;
+          if (typeof imported.jobTitle !== 'string' || typeof imported.companyName !== 'string' ||
+              !imported.applicationPackage || typeof imported.applicationPackage !== 'object') continue;
+
+          const now = new Date().toISOString();
+          const status = ['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(imported.status)
+            ? imported.status
+            : 'prepared';
+          const job: JobApplication = {
+            id: `job-${randomUUID()}`,
+            userId,
+            createdAt: now,
+            updatedAt: now,
+            jobTitle: imported.jobTitle.slice(0, 250),
+            companyName: imported.companyName.slice(0, 250),
+            targetPlatform: typeof imported.targetPlatform === 'string' ? imported.targetPlatform as JobApplication['targetPlatform'] : 'wellfound',
+            jobUrl: typeof imported.jobUrl === 'string' ? imported.jobUrl.slice(0, 2048) : undefined,
+            jobDescription: typeof imported.jobDescription === 'string' ? imported.jobDescription.slice(0, 50000) : '',
+            salaryExpectation: typeof imported.salaryExpectation === 'string' ? imported.salaryExpectation.slice(0, 500) : undefined,
+            noticePeriod: typeof imported.noticePeriod === 'string' ? imported.noticePeriod.slice(0, 200) : undefined,
+            status,
+            applicationPackage: imported.applicationPackage,
+            offerDetails: imported.offerDetails && typeof imported.offerDetails === 'object' ? imported.offerDetails : undefined,
+            notes: typeof imported.notes === 'string' ? imported.notes.slice(0, 5000) : undefined,
+            appliedDate: typeof imported.appliedDate === 'string' ? imported.appliedDate.slice(0, 50) : undefined,
+          };
+          await this.saveJob(job);
         }
       }
-      if (payload.savedPlatformUrls) {
-        await this.saveUserUrls(userId, payload.savedPlatformUrls);
+
+      if (payload.savedPlatformUrls && typeof payload.savedPlatformUrls === 'object') {
+        const safeUrls: ProfileUrls = {
+          linkedin: typeof payload.savedPlatformUrls.linkedin === 'string' ? payload.savedPlatformUrls.linkedin.slice(0, 2048) : '',
+          github: typeof payload.savedPlatformUrls.github === 'string' ? payload.savedPlatformUrls.github.slice(0, 2048) : '',
+          leetcode: typeof payload.savedPlatformUrls.leetcode === 'string' ? payload.savedPlatformUrls.leetcode.slice(0, 2048) : '',
+          substack: typeof payload.savedPlatformUrls.substack === 'string' ? payload.savedPlatformUrls.substack.slice(0, 2048) : '',
+          twitter: typeof payload.savedPlatformUrls.twitter === 'string' ? payload.savedPlatformUrls.twitter.slice(0, 2048) : '',
+        };
+        await this.saveUserUrls(userId, safeUrls);
       }
       return true;
     } catch (err) {

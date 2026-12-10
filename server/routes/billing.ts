@@ -4,7 +4,6 @@ import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
   createRazorpayOrder, 
-  verifyRazorpayPaymentSignature, 
   getDoodleLinks,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
@@ -139,6 +138,12 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
 billingRouter.post('/razorpay/create-order', async (req: Request, res: Response) => {
   try {
     const user = await getUserFromReq(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to create a paid order' });
+    }
+    if (!getRazorpayConfig().isConfigured) {
+      return res.status(503).json({ error: 'Paid checkout is unavailable until live Razorpay credentials are configured.' });
+    }
     const { tier, cycle = 'monthly', currency = 'INR' } = req.body;
 
     if (!tier || (tier !== 'pro' && tier !== 'executive')) {
@@ -199,68 +204,16 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
  * Verify Razorpay payment and activate subscription tier
  */
 billingRouter.post('/razorpay/verify-payment', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Authentication required to activate plan subscription' });
-    }
-
-    const { 
-      razorpay_order_id, 
-      razorpay_payment_id, 
-      razorpay_signature, 
-      tier = 'pro' 
-    } = req.body;
-
-    if (!razorpay_order_id || !razorpay_payment_id) {
-      return res.status(400).json({ error: 'Missing Razorpay order or payment ID' });
-    }
-
-    // Verify payment signature
-    const isValid = verifyRazorpayPaymentSignature({
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-      signature: razorpay_signature || 'sig_sandbox_verified',
-    });
-
-    if (!isValid) {
-      return res.status(400).json({ error: 'Invalid Razorpay payment signature' });
-    }
-
-    // Upgrade user tier in database
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const updated = await db.updateUserSubscription(
-      user.id,
-      tier,
-      razorpay_payment_id,
-      razorpay_order_id,
-      'active',
-      expiresAt
-    );
-
-    // Save specific Razorpay IDs into user profile if supported
-    (updated as any).razorpayPaymentId = razorpay_payment_id;
-    (updated as any).razorpayOrderId = razorpay_order_id;
-
-    await db.logActivity(
-      user.id,
-      `Razorpay Upgrade: ${tier.toUpperCase()}`,
-      'security',
-      `Payment ${razorpay_payment_id} verified via Razorpay for order ${razorpay_order_id}. Plan activated.`
-    );
-
-    const doodleLinks = getDoodleLinks(user.name, user.title);
-
-    res.json({
-      success: true,
-      message: `Payment verified! You are now on the ${tier.toUpperCase()} plan.`,
-      user: updated,
-      doodleLinks,
-    });
-  } catch (err: any) {
-    console.error('[Razorpay Verify Error]:', err);
-    res.status(500).json({ error: 'Failed to verify Razorpay payment' });
+  const user = await getUserFromReq(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required to activate plan subscription' });
   }
+
+  // Deliberately fail closed until order ownership, captured status, amount/currency,
+  // idempotency and webhook reconciliation are persisted and independently verified.
+  return res.status(503).json({
+    error: 'Paid subscription activation is temporarily unavailable while payment verification is hardened.',
+  });
 });
 
 /**
@@ -279,88 +232,25 @@ billingRouter.get('/doodle-info', async (req: Request, res: Response) => {
 /**
  * Backward compatibility: Initiate checkout session
  */
-billingRouter.post('/create-checkout-session', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    const { tier, cycle = 'monthly' } = req.body;
-
-    if (!tier || (tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier requested. Must be "pro" or "executive".' });
-    }
-
-    // Forward to Razorpay order creation
-    const config = getRazorpayConfig();
-    const amountInMinor = tier === 'pro' ? 199900 : 599900;
-    const order = await createRazorpayOrder({
-      amount: amountInMinor,
-      currency: config.currency,
-      receipt: `rcpt_${tier}_${Date.now()}`,
-      notes: { tier, cycle, userId: user?.id || 'guest' },
-    });
-
-    res.json({
-      success: true,
-      gateway: 'razorpay',
-      orderId: order.id,
-      sessionId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: order.keyId,
-      sandbox: order.sandbox,
-      tier,
-      doodleBookingUrl: config.doodleBookingUrl,
-    });
-  } catch (err: any) {
-    console.error('[Billing Checkout Error]:', err);
-    res.status(500).json({ error: err.message || 'Failed to initiate checkout session' });
-  }
+billingRouter.post('/create-checkout-session', async (_req: Request, res: Response) => {
+  return res.status(410).json({
+    error: 'Legacy checkout is disabled. Use the authenticated Razorpay order endpoint when paid checkout is available.',
+  });
 });
 
 /**
  * Activate or upgrade user subscription tier
  */
 billingRouter.post('/activate-tier', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Authentication required to activate plan tier' });
-    }
-
-    const { tier, paymentId, orderId, sessionId } = req.body;
-    if (!tier || (tier !== 'free' && tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier' });
-    }
-
-    const actualPaymentId = paymentId || `pay_${Date.now()}`;
-    const actualOrderId = orderId || sessionId || `order_${Date.now()}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    const updated = await db.updateUserSubscription(
-      user.id,
-      tier,
-      actualPaymentId,
-      actualOrderId,
-      'active',
-      expiresAt
-    );
-
-    await db.logActivity(
-      user.id,
-      `Plan upgraded to ${tier.toUpperCase()}`,
-      'security',
-      `User successfully subscribed to OmniApply ${tier.toUpperCase()} plan (Order: ${actualOrderId}).`
-    );
-
-    res.json({
-      success: true,
-      message: `Successfully upgraded to ${tier.toUpperCase()}`,
-      user: updated,
-      doodleLinks: getDoodleLinks(user.name, user.title),
-    });
-  } catch (err: any) {
-    console.error('[Billing Activate Error]:', err);
-    res.status(500).json({ error: 'Failed to activate subscription plan' });
+  const user = await getUserFromReq(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required to activate plan tier' });
   }
+
+  // Legacy client-supplied payment/order IDs must never grant paid entitlements.
+  return res.status(410).json({
+    error: 'Direct tier activation is disabled. Paid access requires verified provider reconciliation.',
+  });
 });
 
 /**

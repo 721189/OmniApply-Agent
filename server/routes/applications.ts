@@ -12,7 +12,6 @@ router.post('/generate', async (req: Request, res: Response) => {
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const {
-      candidateAnalysis,
       jobTitle,
       companyName,
       targetPlatform,
@@ -21,7 +20,6 @@ router.post('/generate', async (req: Request, res: Response) => {
       noticePeriod,
       saveImmediately,
     } = req.body as {
-      candidateAnalysis: any;
       jobTitle: string;
       companyName: string;
       targetPlatform: PlatformType;
@@ -37,10 +35,7 @@ router.post('/generate', async (req: Request, res: Response) => {
 
     const userId = user.id;
 
-    let candidate = candidateAnalysis;
-    if (!candidate) {
-      candidate = await db.getAnalysis(userId);
-    }
+    const candidate = await db.getAnalysis(userId);
     if (!candidate) {
       return res.status(400).json({ error: 'Candidate profile must be analyzed first' });
     }
@@ -49,6 +44,7 @@ router.post('/generate', async (req: Request, res: Response) => {
     const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
     const task: AgentTask = {
       taskId,
+      userId,
       type: 'application_generation',
       status: 'running',
       progress: 15,

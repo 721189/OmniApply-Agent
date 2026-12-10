@@ -5,6 +5,8 @@ import { setSessionCookie, clearSessionCookie, getUserFromReq, parseCookies } fr
 
 const router = Router();
 
+const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+
 router.post('/login', async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body || {};
@@ -49,18 +51,20 @@ router.post('/register', async (req: Request, res: Response) => {
       console.info('[Email Dispatch Notice]:', emailErr);
     }
 
-    const isDevOrSandbox = !emailDispatch.success || process.env.NODE_ENV !== 'production';
+    const isProduction = isProductionEnvironment();
 
     return res.status(200).json({
       user: result.user,
       emailDispatched: emailDispatch.success,
       emailProvider: emailDispatch.provider,
-      code: isDevOrSandbox ? result.code : undefined,
+      code: isProduction ? undefined : result.code,
       message: emailDispatch.success
-        ? 'Account registered successfully! Verification code dispatched to ' + email
-        : (emailDispatch.sandboxNotice 
-            ? `Account registered! ${emailDispatch.sandboxNotice}`
-            : `Account registered successfully! Verification code: ${result.code}`),
+        ? 'Account registered successfully. Check your email for verification instructions.'
+        : isProduction
+          ? 'Account registered. Email verification delivery is temporarily unavailable; please try again later.'
+          : (emailDispatch.sandboxNotice
+              ? `Account registered! ${emailDispatch.sandboxNotice}`
+              : `Account registered successfully! Verification code: ${result.code}`),
     });
   } catch (err: any) {
     console.info('[Auth Route Register Notice]:', err?.message || err);
@@ -92,7 +96,7 @@ router.post('/resend-code', async (req: Request, res: Response) => {
     const { email } = req.body || {};
     if (!email) return res.status(400).json({ error: 'Email is required' });
     const user = await db.getUserByEmail(email);
-    if (!user) return res.json({ success: true, message: `If that account exists, a verification code was sent to ${email}` });
+    if (!user) return res.json({ success: true, message: 'If that account exists, a verification code was sent.' });
     
     const { generateSecureVerificationCode } = await import('../services/auth');
     const code = generateSecureVerificationCode();
@@ -100,17 +104,19 @@ router.post('/resend-code', async (req: Request, res: Response) => {
     user.verificationCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     await db.insertUserRecord(user);
     const emailDispatch = await sendVerificationEmail(email, code, user.name);
-    const isDevOrSandbox = !emailDispatch.success || process.env.NODE_ENV !== 'production';
-    return res.json({ 
-      success: true, 
-      emailDispatched: emailDispatch.success, 
-      emailProvider: emailDispatch.provider, 
-      code: isDevOrSandbox ? code : undefined,
-      message: emailDispatch.success 
-        ? `New verification code sent to ${email} (expires in 15 minutes)` 
+    if (isProductionEnvironment()) {
+      return res.json({ success: true, message: 'If that account exists, a verification code was sent.' });
+    }
+    return res.json({
+      success: true,
+      emailDispatched: emailDispatch.success,
+      emailProvider: emailDispatch.provider,
+      code,
+      message: emailDispatch.success
+        ? `New verification code sent to ${email} (expires in 15 minutes)`
         : (emailDispatch.sandboxNotice
             ? `New verification code: ${code} (${emailDispatch.sandboxNotice})`
-            : `New verification code: ${code} (Simulated for testing)`)
+            : `New verification code: ${code} (Simulated for testing)`),
     });
   } catch (err: any) {
     console.info('[Auth Route Resend Code Notice]:', err?.message || err);

@@ -44,7 +44,7 @@ export const getUserFromReq = async (req: Request) => {
     const userId = await db.getUserIdFromToken(token);
     if (userId) {
       const user = await db.getUserById(userId);
-      if (user) {
+      if (user?.isVerified) {
         return db.sanitizeUser(user);
       }
     }

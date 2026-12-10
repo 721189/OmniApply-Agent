@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import path from 'path';
-import { randomUUID } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { db } from './db';
 import { analyzeCandidateProfiles } from './services/analyzer';
 import { generateApplicationPackage } from './services/appGenerator';
@@ -14,7 +14,16 @@ import { atsRouter } from './routes/ats';
 import { ProfileUrls, PlatformType, JobApplication, AgentTask } from '../src/types';
 
 export async function createApp() {
+  // Do not accept traffic until the configured durable database has migrated successfully.
+  await db.initialize();
   const app = express();
+  const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const matchesConfiguredSecret = (provided: string | undefined, expected: string | undefined) => {
+    if (!provided || !expected) return false;
+    const suppliedBuffer = Buffer.from(provided);
+    const expectedBuffer = Buffer.from(expected);
+    return suppliedBuffer.length === expectedBuffer.length && timingSafeEqual(suppliedBuffer, expectedBuffer);
+  };
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -199,7 +208,7 @@ export async function createApp() {
       const userId = await db.getUserIdFromToken(token);
       if (userId) {
         const user = await db.getUserById(userId);
-        if (user) {
+        if (user?.isVerified) {
           return db.sanitizeUser(user);
         }
       }
@@ -212,9 +221,9 @@ export async function createApp() {
     if (cookies.omniapply_guest_id) {
       return cookies.omniapply_guest_id;
     }
-    const guestId = `guest_${Math.random().toString(36).substring(2, 10)}_${Date.now()}`;
+    const guestId = `guest_${randomUUID()}`;
     const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
-    const cookieStr = `omniapply_guest_id=${guestId}; Path=/; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
+    const cookieStr = `omniapply_guest_id=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
     const existing = res.getHeader('Set-Cookie');
     if (Array.isArray(existing)) {
@@ -226,6 +235,40 @@ export async function createApp() {
     }
     return guestId;
   };
+
+  // Cookie-authenticated state changes require a same-origin request.
+  // Bearer-token integrations remain suitable for server-to-server API access.
+  app.use('/api/', (req: Request, res: Response, next) => {
+    if (process.env.NODE_ENV === 'test') return next();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) return next();
+
+    if (req.get('sec-fetch-site')?.toLowerCase() === 'cross-site') {
+      return res.status(403).json({ error: 'Cross-site state-changing requests are not allowed.' });
+    }
+
+    const origin = req.get('origin');
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        if (!['http:', 'https:'].includes(parsedOrigin.protocol) || parsedOrigin.host !== req.get('host')) {
+          return res.status(403).json({ error: 'Request origin validation failed.' });
+        }
+        const configuredOrigin = process.env.APP_ORIGIN;
+        if (configuredOrigin && parsedOrigin.origin !== new URL(configuredOrigin).origin) {
+          return res.status(403).json({ error: 'Request origin validation failed.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Request origin validation failed.' });
+      }
+    } else {
+      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+      if (isProduction && parseCookies(req).omniapply_session) {
+        return res.status(403).json({ error: 'Origin header is required for cookie-authenticated state changes.' });
+      }
+    }
+
+    next();
+  });
 
   // --- Core Commercial Billing & ATS Lead Magnet Modules ---
   app.use('/api/billing', billingRouter);
@@ -294,18 +337,20 @@ export async function createApp() {
         console.info('[Email Dispatch Notice]:', emailErr);
       }
 
-      const isDevOrSandbox = !emailDispatch.success || process.env.NODE_ENV !== 'production';
+      const isProduction = isProductionEnvironment();
 
       return res.json({
         user: result.user,
         emailDispatched: emailDispatch.success,
         emailProvider: emailDispatch.provider,
-        code: isDevOrSandbox ? result.code : undefined,
+        code: isProduction ? undefined : result.code,
         message: emailDispatch.success
-          ? 'Account registered successfully! Verification code dispatched to ' + email
-          : (emailDispatch.sandboxNotice 
-              ? `Account registered successfully! ${emailDispatch.sandboxNotice}`
-              : `Account registered successfully! Verification code: ${result.code}`),
+          ? 'Account registered successfully. Check your email for verification instructions.'
+          : isProduction
+            ? 'Account registered. Email verification delivery is temporarily unavailable; please try again later.'
+            : (emailDispatch.sandboxNotice
+                ? `Account registered! ${emailDispatch.sandboxNotice}`
+                : `Account registered successfully! Verification code: ${result.code}`),
       });
     } catch (err: any) {
       console.info('[Auth Register Notice]:', err?.message || err);
@@ -340,7 +385,7 @@ export async function createApp() {
       }
       const user = await db.getUserByEmail(email);
       if (!user) {
-        return res.json({ success: true, message: `If that account exists, a verification code was sent to ${email}` });
+        return res.json({ success: true, message: 'If that account exists, a verification code was sent.' });
       }
       const { generateSecureVerificationCode } = await import('./services/auth');
       const code = generateSecureVerificationCode();
@@ -348,17 +393,19 @@ export async function createApp() {
       user.verificationCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
       await db.insertUserRecord(user);
       const emailDispatch = await sendVerificationEmail(email, code, user.name);
-      const isDevOrSandbox = !emailDispatch.success || process.env.NODE_ENV !== 'production';
-      return res.json({ 
-        success: true, 
-        emailDispatched: emailDispatch.success, 
-        emailProvider: emailDispatch.provider, 
-        code: isDevOrSandbox ? code : undefined,
-        message: emailDispatch.success 
-          ? `New verification code sent to ${email} (expires in 15 minutes)` 
+      if (isProductionEnvironment()) {
+        return res.json({ success: true, message: 'If that account exists, a verification code was sent.' });
+      }
+      return res.json({
+        success: true,
+        emailDispatched: emailDispatch.success,
+        emailProvider: emailDispatch.provider,
+        code,
+        message: emailDispatch.success
+          ? `New verification code sent to ${email} (expires in 15 minutes)`
           : (emailDispatch.sandboxNotice
               ? `New verification code: ${code} (${emailDispatch.sandboxNotice})`
-              : `New verification code: ${code} (Simulated for testing)`)
+              : `New verification code: ${code} (Simulated for testing)`),
       });
     } catch (err: any) {
       console.info('[Auth Resend Code Notice]:', err?.message || err);
@@ -474,6 +521,7 @@ export async function createApp() {
       const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
       const task: AgentTask = {
         taskId,
+        userId: user.id,
         type: 'profile_analysis',
         status: 'running',
         progress: 10,
@@ -540,7 +588,6 @@ export async function createApp() {
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
       const {
-        candidateAnalysis,
         jobTitle,
         companyName,
         targetPlatform,
@@ -549,7 +596,6 @@ export async function createApp() {
         noticePeriod,
         saveImmediately,
       } = req.body as {
-        candidateAnalysis: any;
         jobTitle: string;
         companyName: string;
         targetPlatform: PlatformType;
@@ -565,29 +611,18 @@ export async function createApp() {
 
       const userId = user.id;
 
-      let candidate = candidateAnalysis;
+      const candidate = await db.getAnalysis(userId);
       if (!candidate) {
-        candidate = await db.getAnalysis(userId);
-      }
-      if (!candidate) {
-        candidate = await analyzeCandidateProfiles(
-          {
-            github: 'https://github.com/developer',
-            linkedin: 'https://linkedin.com/in/engineer',
-            leetcode: 'https://leetcode.com/u/algorithms',
-            substack: 'https://techwriting.substack.com',
-            twitter: 'https://x.com/tech_builder',
-          },
-          user.name || 'Software Engineer'
-        );
-        candidate.userId = userId;
-        await db.saveAnalysis(candidate);
+        return res.status(409).json({
+          error: 'Complete your career profile analysis before generating a job-specific application.',
+        });
       }
 
       const taskId = `task-appgen-${Date.now()}`;
       const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
       const task: AgentTask = {
         taskId,
+        userId,
         type: 'application_generation',
         status: 'running',
         progress: 15,
@@ -678,9 +713,9 @@ export async function createApp() {
     }
 
     const job: JobApplication = {
-      id: jobData.id || `job-${Date.now()}`,
+      id: `job-${randomUUID()}`,
       userId: user.id,
-      createdAt: jobData.createdAt || new Date().toISOString(),
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       jobTitle: jobData.jobTitle,
       companyName: jobData.companyName,
@@ -705,14 +740,35 @@ export async function createApp() {
 
     const { id } = req.params;
     const existingJob = await db.getJob(id);
-    if (!existingJob) {
+    if (!existingJob) return res.status(404).json({ error: 'Job not found' });
+    if (existingJob.userId !== user.id) {
       return res.status(404).json({ error: 'Job not found' });
     }
-    if (existingJob.userId !== user.id) {
-      return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'Invalid job update payload.' });
     }
 
-    const updates = req.body;
+    const allowedFields = [
+      'jobTitle', 'companyName', 'targetPlatform', 'jobUrl', 'jobDescription',
+      'salaryExpectation', 'noticePeriod', 'status', 'applicationPackage',
+      'offerDetails', 'notes', 'appliedDate',
+    ] as const;
+    const updates = Object.fromEntries(
+      allowedFields
+        .filter((field) => Object.prototype.hasOwnProperty.call(req.body, field))
+        .map((field) => [field, req.body[field]])
+    ) as Partial<JobApplication>;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No supported job fields were provided.' });
+    }
+    if (updates.status && !['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(updates.status)) {
+      return res.status(400).json({ error: 'Invalid job status.' });
+    }
+    if (updates.notes !== undefined && (typeof updates.notes !== 'string' || updates.notes.length > 5000)) {
+      return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
+    }
+
     const updated = await db.updateJob(id, updates);
     res.json({ success: true, job: updated });
   });
@@ -730,13 +786,21 @@ export async function createApp() {
       return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
     }
 
-    const { status, notes } = req.body;
+    const { status, notes } = req.body || {};
+    if (!['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid job status.' });
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 5000)) {
+      return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
+    }
     const updated = await db.updateJobStatus(id, status, notes);
     res.json({ success: true, job: updated });
   });
 
   app.post('/api/refine-draft', async (req: Request, res: Response) => {
     try {
+      const user = await getUserFromReq(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized.' });
       const { text, instruction, fieldType } = req.body as {
         text: string;
         instruction: string;
@@ -792,6 +856,8 @@ Guidelines:
   // --- 6. Live Scraper Check & Telemetry ---
   app.post('/api/scrape/live-check', async (req: Request, res: Response) => {
     try {
+      const user = await getUserFromReq(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized.' });
       const { platform, urlOrHandle } = req.body as { platform: 'github' | 'leetcode' | 'substack'; urlOrHandle: string };
       if (!urlOrHandle) {
         return res.status(400).json({ error: 'urlOrHandle is required' });
@@ -828,29 +894,7 @@ Guidelines:
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { jobTitle, companyName, jobDescription, customData } = req.body;
 
-      let candidate = await db.getAnalysis(user.id);
-      if (!candidate) {
-        candidate = {
-          id: `cand-${user.id}`,
-          userId: user.id,
-          fullName: user.name || 'Candidate',
-          tagline: 'Software Engineer',
-          executiveSummary: 'Software Engineer specializing in modern web and cloud architectures.',
-          experienceLevel: 'Software Engineer',
-          skillsMatrix: [],
-          githubMetrics: { username: '', totalRepos: 0, topLanguages: [], featuredRepos: [], commitFrequency: 'Not Provided', codeQualityRating: 0 },
-          leetcodeMetrics: { totalSolved: 0, easySolved: 0, mediumSolved: 0, hardSolved: 0, estimatedRating: 0, topTopics: [], globalRankingTopPercent: 'Not Provided' },
-          linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 0, keyAchievements: [], industryDomains: [] },
-          substackInsights: { handle: '', publicationTopics: [], technicalDepthScore: 0, notableArticles: [] },
-          twitterSignals: { handle: '', publicBuildingFocus: [], domainAuthority: 'Not Provided' },
-          keyStrengths: [],
-          competitiveAdvantages: [],
-          growthAreas: [],
-          overallMarketFitScore: 0,
-          analyzedAt: new Date().toISOString(),
-          sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-        };
-      }
+      const candidate = await db.getAnalysis(user.id);
 
       if (customData) {
         const latexSource = buildLatexResumeDocument(customData);
@@ -859,10 +903,17 @@ Guidelines:
           resumePackage: {
             latexSource,
             structuredResume: customData,
-            atsKeywordsTargeted: ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'System Design'],
+            atsKeywordsTargeted: [],
+            evidenceStatus: 'candidate_provided_unverified',
             tailoredForRole: jobTitle || 'Software Engineer',
             tailoredForCompany: companyName || 'Target Company',
           },
+        });
+      }
+
+      if (!candidate) {
+        return res.status(409).json({
+          error: 'Complete your career profile analysis or provide your own resume data before generating a resume.',
         });
       }
 
@@ -886,26 +937,12 @@ Guidelines:
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { jobTitle, companyName, targetPlatform } = req.body;
 
-      const candidate = (await db.getAnalysis(user.id)) || {
-        id: `cand-${user.id}`,
-        userId: user.id,
-        fullName: user.name || 'Candidate',
-        tagline: user.title || 'Software Engineer',
-        executiveSummary: '',
-        experienceLevel: 'Mid-Senior',
-        skillsMatrix: [],
-        githubMetrics: { username: 'developer', totalRepos: 24, topLanguages: ['TypeScript'], featuredRepos: [], commitFrequency: 'High', codeQualityRating: 94 },
-        leetcodeMetrics: { totalSolved: 480, easySolved: 160, mediumSolved: 260, hardSolved: 60, estimatedRating: 1950, topTopics: [], globalRankingTopPercent: 'Top 3.5%' },
-        linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 4, keyAchievements: [], industryDomains: [] },
-        substackInsights: { handle: 'engineer', publicationTopics: [], technicalDepthScore: 92, notableArticles: [] },
-        twitterSignals: { handle: 'engineer', publicBuildingFocus: [], domainAuthority: 'High' },
-        keyStrengths: [],
-        competitiveAdvantages: [],
-        growthAreas: [],
-        overallMarketFitScore: 94,
-        analyzedAt: new Date().toISOString(),
-        sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-      };
+      const candidate = await db.getAnalysis(user.id);
+      if (!candidate) {
+        return res.status(409).json({
+          error: 'Complete your career profile analysis before generating personalised follow-up messages.',
+        });
+      }
 
       const sequence = generateFollowUpSequence(candidate, jobTitle || 'Software Engineer', companyName || 'Target Company', targetPlatform);
       res.json({ success: true, sequence });
@@ -926,28 +963,12 @@ Guidelines:
       return res.status(403).json({ error: 'Forbidden. You do not have permission to export calendar for this job.' });
     }
 
-    const candidate = (await db.getAnalysis(job.userId)) || {
-      id: `cand-${user.id}`,
-      userId: user.id,
-      fullName: user.name || 'Candidate',
-      tagline: 'Software Engineer',
-      executiveSummary: '',
-      experienceLevel: 'Mid-Senior',
-      skillsMatrix: [],
-      githubMetrics: { username: 'developer', totalRepos: 20, topLanguages: ['TypeScript'], featuredRepos: [], commitFrequency: 'High', codeQualityRating: 94 },
-      leetcodeMetrics: { totalSolved: 450, easySolved: 150, mediumSolved: 240, hardSolved: 60, estimatedRating: 1900, topTopics: [], globalRankingTopPercent: 'Top 4%' },
-      linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 4, keyAchievements: [], industryDomains: [] },
-      substackInsights: { handle: 'developer', publicationTopics: [], technicalDepthScore: 90, notableArticles: [] },
-      twitterSignals: { handle: 'developer', publicBuildingFocus: [], domainAuthority: 'High' },
-      keyStrengths: [],
-      competitiveAdvantages: [],
-      growthAreas: [],
-      overallMarketFitScore: 92,
-      analyzedAt: new Date().toISOString(),
-      sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-    };
-
-    const sequence = job.applicationPackage.followUpSequence || generateFollowUpSequence(candidate, job.jobTitle, job.companyName, job.targetPlatform);
+    const candidate = await db.getAnalysis(job.userId);
+    const sequence = job.applicationPackage.followUpSequence ||
+      (candidate ? generateFollowUpSequence(candidate, job.jobTitle, job.companyName, job.targetPlatform) : null);
+    if (!sequence) {
+      return res.status(409).json({ error: 'Complete your career profile analysis before exporting follow-up calendar events.' });
+    }
     const icsContent = generateIcsCalendarFile(sequence, new Date(job.createdAt));
 
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
@@ -997,13 +1018,17 @@ Guidelines:
 
   // --- 6. Task Pipeline & Async Worker Telemetry Routes ---
   app.get('/api/tasks', async (req: Request, res: Response) => {
-    const tasks = await db.getAllTasks();
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
+    const tasks = await db.getAllTasks(user.id);
     res.json({ tasks });
   });
 
   app.get('/api/tasks/:id', async (req: Request, res: Response) => {
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
     const task = await db.getTask(req.params.id);
-    if (!task) {
+    if (!task || task.userId !== user.id) {
       return res.status(404).json({ error: 'Task not found' });
     }
     res.json({ task });
@@ -1011,6 +1036,9 @@ Guidelines:
 
   // --- Observability & System Metrics Endpoint ---
   app.get('/api/metrics', async (req: Request, res: Response) => {
+    if (!matchesConfiguredSecret(req.get('x-metrics-key'), process.env.METRICS_API_KEY)) {
+      return res.status(404).json({ error: 'Endpoint not found' });
+    }
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
     const tasks = await db.getAllTasks();
@@ -1045,6 +1073,9 @@ Guidelines:
 
   // --- Database Migration Tooling Status Endpoint ---
   app.get('/api/system/migrations', async (req: Request, res: Response) => {
+    if (!matchesConfiguredSecret(req.get('x-system-admin-key'), process.env.SYSTEM_ADMIN_API_KEY)) {
+      return res.status(404).json({ error: 'Endpoint not found' });
+    }
     try {
       const migrations = await db.getAppliedMigrations();
       res.json({
@@ -1087,8 +1118,7 @@ Guidelines:
   app.get('/api/chat/history', async (req: Request, res: Response) => {
     try {
       const user = await getUserFromReq(req);
-      const guestId = parseCookies(req).omniapply_guest_id;
-      const targetId = user ? user.id : (guestId || 'guest');
+      const targetId = user ? user.id : getOrSetGuestId(req, res);
       const history = await db.getChatHistory(targetId);
       res.json({ history, isGuest: !user });
     } catch (err: any) {
@@ -1108,19 +1138,24 @@ Guidelines:
       }
 
       const trimmedText = text.trim();
+      let referencedJob: JobApplication | undefined;
+      if (referencedJobId) {
+        if (!user) return res.status(404).json({ error: 'Referenced job not found.' });
+        referencedJob = await db.getJob(referencedJobId);
+        if (!referencedJob || referencedJob.userId !== user.id) {
+          return res.status(404).json({ error: 'Referenced job not found.' });
+        }
+      }
+
       const userMsg = await db.addChatMessage(targetId, 'user', trimmedText, topic, referencedJobId);
       if (user) {
         await db.logActivity(user.id, 'AI Chat Message Sent', 'chat', `Topic: ${topic || 'general'}, Query: "${trimmedText.slice(0, 60)}..."`);
       }
 
       const candidateAnalysis = user ? await db.getAnalysis(user.id) : null;
-      let jobContext = '';
-      if (referencedJobId) {
-        const job = await db.getJob(referencedJobId);
-        if (job) {
-          jobContext = `REFERENCED JOB TARGET: ${job.jobTitle} at ${job.companyName}\nJOB DESCRIPTION: ${job.jobDescription.slice(0, 500)}`;
-        }
-      }
+      const jobContext = referencedJob
+        ? `REFERENCED JOB TARGET: ${referencedJob.jobTitle} at ${referencedJob.companyName}\nJOB DESCRIPTION: ${referencedJob.jobDescription.slice(0, 500)}`
+        : '';
 
       const pastHistory = (await db.getChatHistory(targetId)).slice(-8);
       const historyFormatted = pastHistory
@@ -1170,8 +1205,7 @@ Provide a concise, high-value, tactical, actionable answer for the candidate. Be
   app.delete('/api/chat/history', async (req: Request, res: Response) => {
     try {
       const user = await getUserFromReq(req);
-      const guestId = parseCookies(req).omniapply_guest_id;
-      const targetId = user ? user.id : (guestId || 'guest');
+      const targetId = user ? user.id : getOrSetGuestId(req, res);
       await db.clearChatHistory(targetId);
       if (user) {
         await db.logActivity(user.id, 'Cleared Chat History', 'chat', 'Candidate wiped AI conversation history');
