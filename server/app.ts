@@ -215,9 +215,9 @@ export async function createApp() {
     if (cookies.omniapply_guest_id) {
       return cookies.omniapply_guest_id;
     }
-    const guestId = `guest_${Math.random().toString(36).substring(2, 10)}_${Date.now()}`;
+    const guestId = `guest_${randomUUID()}`;
     const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
-    const cookieStr = `omniapply_guest_id=${guestId}; Path=/; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
+    const cookieStr = `omniapply_guest_id=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
     const existing = res.getHeader('Set-Cookie');
     if (Array.isArray(existing)) {
@@ -515,6 +515,7 @@ export async function createApp() {
       const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
       const task: AgentTask = {
         taskId,
+        userId: user.id,
         type: 'profile_analysis',
         status: 'running',
         progress: 10,
@@ -629,6 +630,7 @@ export async function createApp() {
       const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
       const task: AgentTask = {
         taskId,
+        userId,
         type: 'application_generation',
         status: 'running',
         progress: 15,
@@ -1038,13 +1040,17 @@ Guidelines:
 
   // --- 6. Task Pipeline & Async Worker Telemetry Routes ---
   app.get('/api/tasks', async (req: Request, res: Response) => {
-    const tasks = await db.getAllTasks();
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
+    const tasks = await db.getAllTasks(user.id);
     res.json({ tasks });
   });
 
   app.get('/api/tasks/:id', async (req: Request, res: Response) => {
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
     const task = await db.getTask(req.params.id);
-    if (!task) {
+    if (!task || task.userId !== user.id) {
       return res.status(404).json({ error: 'Task not found' });
     }
     res.json({ task });
@@ -1129,8 +1135,8 @@ Guidelines:
     try {
       const user = await getUserFromReq(req);
       const guestId = parseCookies(req).omniapply_guest_id;
-      const targetId = user ? user.id : (guestId || 'guest');
-      const history = await db.getChatHistory(targetId);
+      const targetId = user ? user.id : getOrSetGuestId(req, res);
+      const history = await db.getChatHistory(user ? user.id : getOrSetGuestId(req, res));
       res.json({ history, isGuest: !user });
     } catch (err: any) {
       console.warn('[Chat History Notice]:', err?.message || err);
@@ -1149,19 +1155,24 @@ Guidelines:
       }
 
       const trimmedText = text.trim();
+      let referencedJob: JobApplication | undefined;
+      if (referencedJobId) {
+        if (!user) return res.status(404).json({ error: 'Referenced job not found.' });
+        referencedJob = await db.getJob(referencedJobId);
+        if (!referencedJob || referencedJob.userId !== user.id) {
+          return res.status(404).json({ error: 'Referenced job not found.' });
+        }
+      }
+
       const userMsg = await db.addChatMessage(targetId, 'user', trimmedText, topic, referencedJobId);
       if (user) {
         await db.logActivity(user.id, 'AI Chat Message Sent', 'chat', `Topic: ${topic || 'general'}, Query: "${trimmedText.slice(0, 60)}..."`);
       }
 
       const candidateAnalysis = user ? await db.getAnalysis(user.id) : null;
-      let jobContext = '';
-      if (referencedJobId) {
-        const job = await db.getJob(referencedJobId);
-        if (job) {
-          jobContext = `REFERENCED JOB TARGET: ${job.jobTitle} at ${job.companyName}\nJOB DESCRIPTION: ${job.jobDescription.slice(0, 500)}`;
-        }
-      }
+      const jobContext = referencedJob
+        ? `REFERENCED JOB TARGET: ${referencedJob.jobTitle} at ${referencedJob.companyName}\nJOB DESCRIPTION: ${referencedJob.jobDescription.slice(0, 500)}`
+        : '';
 
       const pastHistory = (await db.getChatHistory(targetId)).slice(-8);
       const historyFormatted = pastHistory
