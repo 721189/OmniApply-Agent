@@ -162,6 +162,34 @@ Return a strictly valid JSON object with the following schema:
 
     const text = response.text || '';
     const parsed = JSON.parse(text) as ApplicationPackage;
+    const observedSkills = [...new Set((candidate.skillsMatrix || []).flatMap((category) => category.skills || []))].slice(0, 12);
+    const evidenceProjects = latexResume.structuredResume.projects || [];
+
+    // Do not trust model-generated project lists, ATS scores, or claims of professional fit.
+    parsed.atsReport = {
+      score: 0,
+      matchedKeywords: [],
+      missingKeywords: [],
+      strengths: [],
+      recommendations: ['Add candidate-confirmed examples for the required skills before submitting.'],
+      executiveAlignmentSummary: 'No validated ATS scoring benchmark is available. Review candidate evidence and job requirements manually.',
+    };
+    parsed.keyProjectsShowcase = evidenceProjects.map((project) => ({
+      projectName: project.title,
+      relevanceToRole: '[CANDIDATE INPUT REQUIRED: review and explain why this project is relevant to the target role.]',
+      sourcePlatform: project.githubUrl ? 'GitHub' : project.liveUrl ? 'Portfolio' : 'Candidate evidence',
+      summary: project.bullets.join(' '),
+    }));
+    parsed.tailoredBio = observedSkills.length > 0
+      ? `Retrieved public profile signals include: ${observedSkills.join(', ')}. These signals do not establish employment history or independently assessed proficiency.`
+      : '[CANDIDATE INPUT REQUIRED: add a factual professional bio based on confirmed experience and evidence.]';
+    parsed.candidateReviewRequired = true;
+    parsed.draftWarnings = [
+      'Review every first-person factual claim before sending or submitting this application.',
+      'Replace all CANDIDATE INPUT REQUIRED placeholders with accurate information or remove those sections.',
+      'Confirm project ownership, technologies, experience, dates, metrics, work authorization, salary, and availability yourself.',
+      'The ATS report is not scored; do not interpret a zero score as a compatibility result.',
+    ];
     parsed.latexResume = latexResume;
     parsed.followUpSequence = followUpSequence;
 
@@ -268,6 +296,13 @@ ${candidate.fullName}`,
         summary: project.bullets.join(' '),
       })),
       tailoredBio: skillSummary,
+      candidateReviewRequired: true,
+      draftWarnings: [
+        'Review every first-person factual claim before sending or submitting this application.',
+        'Replace all CANDIDATE INPUT REQUIRED placeholders with accurate information or remove those sections.',
+        'Confirm project ownership, technologies, experience, dates, metrics, work authorization, salary, and availability yourself.',
+        'The ATS report is not scored; do not interpret a zero score as a compatibility result.',
+      ],
     };
 
     emit(100, 'Application Ready', `Application package created successfully!`, 'success');
