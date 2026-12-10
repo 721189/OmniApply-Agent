@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isPubliclyRoutableAddress,
   scrapePortfolioWebsite,
+  scrapeGitHubProfile,
+  scrapeLeetCodeProfile,
+  scrapeSubstackProfile,
 } from '../server/services/scrapers';
 
 describe('portfolio scraper network boundary', () => {
@@ -57,5 +60,66 @@ describe('portfolio scraper network boundary', () => {
       projectsFound: [],
       fullTextSnippet: '',
     });
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('profile scrapers do not manufacture candidate evidence', () => {
+  it('keeps GitHub metrics empty when the public API reports an empty profile', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ public_repos: 0, followers: 0, bio: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await scrapeGitHubProfile('candidate-with-empty-profile');
+    expect(result.success).toBe(true);
+    expect(result.totalRepos).toBe(0);
+    expect(result.topLanguages).toEqual([]);
+    expect(result.featuredRepos).toEqual([]);
+  });
+
+  it('does not infer LeetCode rating, topics, or solved counts absent from the API response', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      data: {
+        matchedUser: {
+          username: 'candidate',
+          submitStats: { acSubmissionNum: [
+            { difficulty: 'All', count: 0 },
+            { difficulty: 'Easy', count: 0 },
+            { difficulty: 'Medium', count: 0 },
+            { difficulty: 'Hard', count: 0 },
+          ] },
+        },
+        userContestRanking: null,
+      },
+    }), { status: 200 })));
+
+    const result = await scrapeLeetCodeProfile('candidate');
+    expect(result.success).toBe(true);
+    expect(result.metrics).toMatchObject({
+      totalSolved: 0,
+      easySolved: 0,
+      mediumSolved: 0,
+      hardSolved: 0,
+      estimatedRating: 0,
+      topTopics: [],
+      globalRankingTopPercent: 'Unavailable',
+    });
+  });
+
+  it('uses only article titles actually present in the Substack feed', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      '<rss><channel><title>Candidate blog</title><item><title><![CDATA[One real article]]></title></item></channel></rss>',
+      { status: 200, headers: { 'content-type': 'application/rss+xml' } },
+    )));
+
+    const result = await scrapeSubstackProfile('candidate');
+    expect(result.success).toBe(true);
+    expect(result.publicationTopics).toEqual([]);
+    expect(result.notableArticles).toEqual(['One real article']);
+    expect(result.technicalDepthScore).toBe(0);
   });
 });
