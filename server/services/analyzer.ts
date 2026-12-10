@@ -283,10 +283,10 @@ Return a valid JSON object matching this schema strictly:
 
     const result: CandidateAnalysis = {
       id: `analysis-${Date.now()}`,
-      fullName: parsed.fullName || userName,
+      fullName: userName,
       tagline: parsed.tagline || (portfolioScrape?.success && portfolioScrape.title ? `Portfolio evidence: ${portfolioScrape.title}` : `${userName} — candidate profile pending evidence review`),
       executiveSummary: parsed.executiveSummary || 'No profile content was successfully retrieved. Add a resume or accessible public profile to produce an evidence-based candidate summary.',
-      experienceLevel: parsed.experienceLevel || 'Software Engineer',
+      experienceLevel: 'Not established from available evidence',
       skillsMatrix,
       verifiedEvidence,
       portfolioDetails: portfolioScrape?.success ? {
@@ -298,7 +298,7 @@ Return a valid JSON object matching this schema strictly:
         detectedSkills: portfolioScrape?.detectedSkills || [],
       } : undefined,
       githubMetrics: {
-        username: ghScrape.success ? ghScrape.username : ghHandle,
+        username: ghScrape.success ? ghScrape.username : '',
         totalRepos: ghScrape.success ? ghScrape.totalRepos : 0,
         topLanguages: ghScrape.success ? ghScrape.topLanguages : [],
         featuredRepos: ghScrape.success ? ghScrape.featuredRepos : [],
@@ -315,7 +315,7 @@ Return a valid JSON object matching this schema strictly:
         globalRankingTopPercent: lcScrape.success ? lcScrape.metrics.globalRankingTopPercent : 'Not available',
       },
       substackInsights: {
-        handle: subScrape.success ? subScrape.handle : subHandle,
+        handle: subScrape.success ? subScrape.handle : '',
         publicationTopics: subScrape.success ? subScrape.publicationTopics : [],
         technicalDepthScore: subScrape.success ? subScrape.technicalDepthScore : 0,
         notableArticles: subScrape.success ? subScrape.notableArticles : [],
@@ -334,11 +334,11 @@ Return a valid JSON object matching this schema strictly:
       analyzedAt: new Date().toISOString(),
       sourcesAnalyzed: {
         linkedin: false,
-        github: hasGithub,
-        leetcode: hasLeetcode,
-        substack: hasSubstack,
+        github: ghScrape.success,
+        leetcode: lcScrape.success,
+        substack: subScrape.success,
         twitter: false,
-        portfolio: hasPortfolio,
+        portfolio: Boolean(portfolioScrape?.success),
       },
     };
 
@@ -371,7 +371,7 @@ Return a valid JSON object matching this schema strictly:
         : 'No profile content was successfully retrieved. Add a resume or accessible public profile to produce an evidence-based candidate summary.',
       experienceLevel: 'Not established from available evidence',
       skillsMatrix: skills,
-      portfolioDetails: hasPortfolio ? {
+      portfolioDetails: portfolioScrape?.success ? {
         title: portfolioScrape?.title || 'Personal Portfolio',
         description: portfolioScrape?.description || '',
         bio: portfolioScrape?.bioText || '',
@@ -384,7 +384,7 @@ Return a valid JSON object matching this schema strictly:
         totalRepos: ghScrape.success ? ghScrape.totalRepos : 0,
         topLanguages: ghScrape.success && ghScrape.topLanguages.length ? ghScrape.topLanguages : [],
         featuredRepos: ghScrape.success ? ghScrape.featuredRepos : [],
-        commitFrequency: ghScrape.success ? 'Active contributor' : 'Not Provided',
+        commitFrequency: 'Not available unless supported by retrieved activity data',
         codeQualityRating: 0,
       } : {
         username: '',
