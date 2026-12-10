@@ -78,8 +78,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-    if (newPassword.length < 6) {
-      setFeedback({ type: 'error', message: 'Password must be at least 6 characters.' });
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      setFeedback({ type: 'error', message: 'Password must be between 12 and 128 characters.' });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -342,10 +342,12 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   <Key className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
                   <input
                     type="password"
+                    minLength={12}
+                    maxLength={128}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="w-full pl-10 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:border-indigo-500 focus:outline-none"
-                    placeholder="Min 6 characters"
+                    placeholder="12–128 characters"
                   />
                 </div>
               </div>
