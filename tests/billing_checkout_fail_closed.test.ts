@@ -329,4 +329,32 @@ describe('Paid checkout fail-closed contract', () => {
     expect(body.code).toBe('PAID_CHECKOUT_DISABLED');
     expect(body.error).toContain('No payment has been initiated');
   });
+  it('serializes concurrent reservations and permits only one active unpaid order per account', async () => {
+    const reserve = (id: string) => db.reservePaymentOrderRecord({
+      id,
+      userId,
+      receipt: `receipt_${id.replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    });
+
+    const [first, second] = await Promise.all([
+      reserve(randomUUID()),
+      reserve(randomUUID()),
+    ]);
+
+    expect([first, second].filter((result) => result.created)).toHaveLength(1);
+    const rejected = [first, second].find((result) => !result.created);
+    expect(rejected).toBeDefined();
+    if (rejected && !rejected.created) {
+      expect(new Date(rejected.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    }
+
+    const third = await reserve(randomUUID());
+    expect(third.created).toBe(false);
+  });
+
 });
