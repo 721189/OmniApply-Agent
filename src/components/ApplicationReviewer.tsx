@@ -184,7 +184,7 @@ Target Role: ${currentJob.jobTitle}
 Company: ${currentJob.companyName}
 Target Board: ${currentJob.targetPlatform.toUpperCase()}
 Generated: ${new Date(currentJob.createdAt).toLocaleDateString()}
-ATS Match Score: ${pkg.atsReport?.atsMatchScore || 90}%
+ATS Match Score: Not scored (no validated benchmark)
 
 -----------------------------------------------------
 1. ELEVATOR PITCH & TAILORED BIO
@@ -251,7 +251,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
               {currentJob.jobTitle} <span className="text-slate-400 font-normal">at</span> {currentJob.companyName}
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • Ready for recruiter review & submission
+              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • Candidate verification required before submission
             </p>
           </div>
 
@@ -450,7 +450,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>ATS Compliance Report ({pkg.atsReport?.atsMatchScore || 90}%)</span>
+            <span>ATS Report (Not scored)</span>
           </button>
         </div>
       </div>
@@ -766,7 +766,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-400">ATS Match Score:</span>
                   <span className="text-sm font-extrabold text-emerald-400 font-mono">
-                    {pkg.atsReport?.atsMatchScore || 92} / 100
+                    Not scored
                   </span>
                 </div>
               </div>
@@ -816,7 +816,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                     <span>Single-Column ATS Tailored Resume (Harvard / Jake's Template)</span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Engineered for 100% parse rates through Workday, Taleo, Greenhouse, and Lever ATS systems.
+                    Uses a single-column layout intended to improve machine readability. Parsing behavior varies by employer and ATS configuration; no universal compatibility guarantee is made.
                   </p>
                 </div>
 
@@ -836,7 +836,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
                   <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Target Keywords</div>
                   <div className="text-xs font-semibold text-blue-300 mt-1">
-                    {pkg.latexResume?.atsKeywordsTargeted?.length || 5} Keywords Embedded
+                    {pkg.latexResume?.atsKeywordsTargeted?.length ?? 0} Source-backed keywords
                   </div>
                 </div>
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
