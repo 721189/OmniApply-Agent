@@ -4,7 +4,8 @@
 **Repository:** `721189/OmniApply-Agent`  
 **Audit branch:** `cto/career-evidence-integrity-2026-12-10`  
 **Baseline:** `89070d4c110cf817d82cb48f224d22cc73c50102`  
-**Validated branch head:** `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`
+**Validated branch head:** `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`  
+**Exact-head CI:** `48617846681` (typecheck, Vitest, production build passed)
 
 ## Executive finding
 
