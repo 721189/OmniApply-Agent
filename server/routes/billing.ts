@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { db } from '../db';
 import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
   getDoodleLinks,
+  createRazorpayOrder,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
 
@@ -132,23 +134,89 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
 });
 
 /**
- * Create Razorpay Order
- *
- * Paid checkout is deliberately disabled until orders are persisted with an
- * immutable owner/plan/amount record and provider reconciliation is available.
- * Creating provider-side orders without that record can charge a customer
- * without a reliable way to grant or reconcile the entitlement.
+ * Create a Razorpay order only after persisting the server-authoritative
+ * owner, plan, cycle, amount and currency. Client-supplied price/user fields
+ * are intentionally ignored.
  */
 billingRouter.post('/razorpay/create-order', async (req: Request, res: Response) => {
-  const user = await getUserFromReq(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Authentication required to create a paid order' });
-  }
+  try {
+    const user = await getUserFromReq(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to create a paid order' });
+    }
 
-  return res.status(503).json({
-    error: 'Paid checkout is temporarily unavailable. No payment has been initiated.',
-    code: 'PAID_CHECKOUT_DISABLED',
-  });
+    const planId = req.body?.tier;
+    const billingCycle = req.body?.cycle;
+    if (
+      (planId !== 'pro' && planId !== 'executive') ||
+      (billingCycle !== 'monthly' && billingCycle !== 'quarterly') ||
+      (planId === 'executive' && billingCycle !== 'quarterly')
+    ) {
+      return res.status(400).json({ error: 'Unsupported plan or billing cycle' });
+    }
+
+    const config = getRazorpayConfig();
+    if (!config.isConfigured) {
+      return res.status(503).json({ error: 'Payment provider is not configured' });
+    }
+
+    const amountRupees = planId === 'executive'
+      ? RAZORPAY_TIERS.executive.priceINR
+      : billingCycle === 'quarterly'
+        ? RAZORPAY_TIERS.pro.priceQuarterlyINR
+        : RAZORPAY_TIERS.pro.priceINR;
+    const amountMinor = amountRupees * 100;
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      return res.status(500).json({ error: 'Configured plan price is invalid' });
+    }
+
+    const id = randomUUID();
+    const receipt = `oa_${id.replace(/-/g, '')}`;
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    await db.createPaymentOrderRecord({
+      id, userId: user.id, receipt, planId, billingCycle,
+      amountMinor, currency: 'INR', expiresAt,
+    });
+
+    let providerOrder;
+    try {
+      providerOrder = await createRazorpayOrder({
+        amount: amountMinor,
+        tier: planId,
+        cycle: billingCycle,
+        currency: 'INR',
+        receipt,
+        userId: user.id,
+        email: user.email,
+        notes: { internalOrderId: id, userId: user.id, planId, billingCycle },
+      });
+    } catch {
+      await db.markPaymentOrderCreationFailed(id, user.id);
+      return res.status(502).json({ error: 'Payment provider could not create the order' });
+    }
+
+    const attached = await db.attachProviderOrderToPayment({
+      id, userId: user.id, providerOrderId: providerOrder.id,
+    });
+    if (!attached) {
+      return res.status(503).json({ error: 'Order was created but could not be safely finalized; contact support before retrying' });
+    }
+
+    return res.status(201).json({
+      id,
+      orderId: providerOrder.id,
+      amount: amountMinor,
+      currency: 'INR',
+      receipt,
+      status: 'created',
+      keyId: providerOrder.keyId,
+      expiresAt,
+    });
+  } catch (error) {
+    console.error('[Billing Create Order Error]:', error);
+    return res.status(500).json({ error: 'Failed to create payment order' });
+  }
 });
 
 /**
