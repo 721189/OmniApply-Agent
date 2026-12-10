@@ -132,10 +132,12 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               Provide GitHub, LeetCode, Substack, portfolio URLs, and resume/background text. LinkedIn and X/Twitter content is not currently retrieved. Only successfully retrieved source data is used for structured evidence; AI-generated narrative still requires candidate review.
             </p>
           </div>
+        </div>
+      </div>
 
-          <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
-            Add your own supported profile URLs or resume/background text. No sample candidate identity or third-party profile is preloaded.
-          </div>
+      <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+        Add your own supported profile URLs or resume/background text. No sample candidate identity or third-party profile is preloaded.
+      </div>
 
       {/* Grid: 1. URL Input & Scraping Engine | 2. Live Task Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
