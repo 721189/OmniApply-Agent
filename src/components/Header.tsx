@@ -90,9 +90,9 @@ export const Header: React.FC<HeaderProps> = ({
           
           {/* Logo & Brand Identity */}
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => handleTabChange('profile')}>
-            <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-600 to-emerald-500 p-0.5 shadow-lg shadow-indigo-500/20">
+            <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-indigo-400 via-blue-500 to-teal-300 p-0.5 shadow-lg shadow-indigo-500/20">
               <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-indigo-400 animate-pulse" />
+                <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-sky-300" />
               </div>
             </div>
             <div>
@@ -116,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => handleTabChange('profile')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
                 activeTab === 'profile'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/25'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
               }`}
             >
@@ -308,7 +308,7 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <button
                 onClick={handleAuthOpen}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20 transition-all duration-150"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-600/20 transition-all duration-150"
               >
                 <User className="h-4 w-4" />
                 <span>Sign In / Demo</span>
