@@ -27,6 +27,8 @@ import {
   RazorpayBadge 
 } from './DoodleAccents';
 
+const PAID_CHECKOUT_ENABLED = false;
+
 interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -43,7 +45,6 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   onOpenAuth,
 }) => {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'quarterly'>('monthly');
-  const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
   const [loadingTier, setLoadingTier] = useState<SubscriptionTier | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
@@ -286,33 +287,6 @@ export const PricingModal: React.FC<PricingModalProps> = ({
             {/* Top Controls: Currency & Billing Cycle with Doodle Accents */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
               
-              {/* Currency Toggle */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-slate-400">Currency:</span>
-                <div className="inline-flex items-center p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs">
-                  <button
-                    onClick={() => setCurrency('INR')}
-                    className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                      currency === 'INR'
-                        ? 'bg-blue-600 text-white shadow-md'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    ₹ INR (UPI / Cards)
-                  </button>
-                  <button
-                    onClick={() => setCurrency('USD')}
-                    className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                      currency === 'USD'
-                        ? 'bg-blue-600 text-white shadow-md'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    $ USD (Global)
-                  </button>
-                </div>
-              </div>
-
               {/* Billing Cycle Toggle */}
               <div className="relative inline-flex items-center p-1 bg-slate-950 rounded-xl border border-slate-800">
                 <button
@@ -433,9 +407,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 
                   <div className="flex items-baseline gap-1 mb-1">
                     <span className="text-3xl font-extrabold text-white">
-                      {currency === 'INR' 
-                        ? (billingCycle === 'monthly' ? '₹1,999' : '₹1,599') 
-                        : (billingCycle === 'monthly' ? '$24' : '$19')}
+                      {billingCycle === 'monthly' ? '₹1,999' : '₹1,599'}
                     </span>
                     <span className="text-xs text-slate-400">/ month</span>
                   </div>
@@ -482,7 +454,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 ) : (
                   <button
                     onClick={() => handleSelectTier('pro')}
-                    disabled={loadingTier !== null}
+                    disabled={loadingTier !== null || !PAID_CHECKOUT_ENABLED}
                     className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:opacity-95 text-white shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {loadingTier === 'pro' ? (
@@ -492,7 +464,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <span>Pay via Razorpay</span>
+                        <span>{PAID_CHECKOUT_ENABLED ? 'Pay via Razorpay' : 'Paid checkout coming soon'}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </>
                     )}
@@ -517,7 +489,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 
                   <div className="flex items-baseline gap-1 mb-2">
                     <span className="text-3xl font-extrabold text-white">
-                      {currency === 'INR' ? '₹5,999' : '$72'}
+                      ₹5,999
                     </span>
                     <span className="text-xs text-slate-400">/ quarter</span>
                   </div>
@@ -571,7 +543,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 ) : (
                   <button
                     onClick={() => handleSelectTier('executive')}
-                    disabled={loadingTier !== null}
+                    disabled={loadingTier !== null || !PAID_CHECKOUT_ENABLED}
                     className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {loadingTier === 'executive' ? (
@@ -581,7 +553,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <span>Get Executive Pass</span>
+                        <span>{PAID_CHECKOUT_ENABLED ? 'Get Executive Pass' : 'Paid checkout coming soon'}</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </>
                     )}
