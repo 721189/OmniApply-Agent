@@ -1095,26 +1095,27 @@ export class SQLiteDatabase {
     return res.changes > 0;
   }
 
-  private async getTaskById(taskId: string): Promise<AgentTask | undefined> {
-    const row = await getSql<any>('SELECT * FROM agent_tasks WHERE task_id = ?;', [taskId]);
-    if (!row) return undefined;
-    try {
-      return JSON.parse(row.data_json) as AgentTask;
-    } catch {
-      return undefined;
-    }
-  }
-
   async saveTask(task: AgentTask): Promise<void> {
-    const existing = await this.getTaskById(task.taskId);
-    if (existing && existing.userId !== task.userId) {
-      throw new Error('Task ID is already owned by another account.');
+    if (!task || typeof task.taskId !== 'string' || !task.taskId.trim() ||
+        typeof task.userId !== 'string' || !task.userId.trim()) {
+      throw new Error('Task ID and owner ID are required.');
     }
-    await runSql(
-      `INSERT OR REPLACE INTO agent_tasks (task_id, type, status, data_json, created_at, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?);`,
+
+    // Ownership is enforced atomically by the unique task key. A colliding task
+    // ID can be updated only by its existing owner; a different owner changes 0 rows.
+    const result = await runSql(
+      `INSERT INTO agent_tasks (task_id, user_id, type, status, data_json, created_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(task_id) DO UPDATE SET
+         type = excluded.type,
+         status = excluded.status,
+         data_json = excluded.data_json,
+         created_at = excluded.created_at,
+         completed_at = excluded.completed_at
+       WHERE agent_tasks.user_id = excluded.user_id;`,
       [
         task.taskId,
+        task.userId,
         task.type,
         task.status,
         JSON.stringify(task),
@@ -1122,15 +1123,30 @@ export class SQLiteDatabase {
         task.completedAt || null,
       ]
     );
+    if (result.changes === 0) {
+      throw new Error('Task ID is already owned by another account.');
+    }
   }
 
   async getTaskForUser(taskId: string, userId: string): Promise<AgentTask | undefined> {
-    const task = await this.getTaskById(taskId);
-    return task?.userId === userId ? task : undefined;
+    const row = await getSql<any>(
+      'SELECT data_json FROM agent_tasks WHERE task_id = ? AND user_id = ?;',
+      [taskId, userId]
+    );
+    if (!row) return undefined;
+    try {
+      const task = JSON.parse(row.data_json) as AgentTask;
+      return task.userId === userId ? task : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async getAllTasks(userId: string): Promise<AgentTask[]> {
-    const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
+    const rows = await allSql<any>(
+      'SELECT data_json FROM agent_tasks WHERE user_id = ? ORDER BY created_at DESC;',
+      [userId]
+    );
     return rows
       .map((row) => {
         try { return JSON.parse(row.data_json) as AgentTask; } catch { return null; }
@@ -1148,10 +1164,7 @@ export class SQLiteDatabase {
   }
 
   async deleteTasksForUser(userId: string): Promise<void> {
-    const tasks = await this.getAllTasks(userId);
-    for (const task of tasks) {
-      await runSql('DELETE FROM agent_tasks WHERE task_id = ?;', [task.taskId]);
-    }
+    await runSql('DELETE FROM agent_tasks WHERE user_id = ?;', [userId]);
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
