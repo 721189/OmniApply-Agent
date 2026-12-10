@@ -275,7 +275,7 @@ Return a valid JSON object matching this schema strictly:
     if (urls.resumeText && urls.resumeText.trim()) {
       verifiedEvidence.push({
         type: 'resume',
-        title: 'Verified Candidate Background / Resume Text',
+        title: 'Candidate-provided Resume / Background Text',
         proofSnippet: urls.resumeText.slice(0, 180),
         source: 'Candidate Input',
       });
@@ -362,7 +362,7 @@ Return a valid JSON object matching this schema strictly:
     return result;
   } catch (error) {
     console.warn('Gemini API analysis fallback:', error);
-    emit(90, 'Fallback Profile Synthesis', `Constructing candidate dossier using verified provided footprint...`);
+    emit(90, 'Fallback Profile Synthesis', `Constructing candidate dossier using successfully retrieved source data...`);
 
     // High quality deterministic fallback that strictly respects provided vs unprovided sources
     const skills: Array<{ category: string; skills: string[] }> = [];
@@ -388,7 +388,7 @@ Return a valid JSON object matching this schema strictly:
       experienceLevel: 'Not established from available evidence',
       skillsMatrix: skills,
       portfolioDetails: portfolioScrape?.success ? {
-        title: portfolioScrape?.title || 'Personal Portfolio',
+        title: portfolioScrape?.title || '',
         description: portfolioScrape?.description || '',
         bio: portfolioScrape?.bioText || '',
         url: urls.portfolio,
@@ -436,7 +436,7 @@ Return a valid JSON object matching this schema strictly:
       substackInsights: hasSubstack ? {
         handle: subHandle,
         publicationTopics: subScrape.success && subScrape.publicationTopics.length ? subScrape.publicationTopics : [],
-        technicalDepthScore: subScrape.success ? subScrape.technicalDepthScore : 0,
+        technicalDepthScore: 0,
         notableArticles: subScrape.success ? subScrape.notableArticles : [],
       } : {
         handle: '',
