@@ -219,6 +219,9 @@ export interface ApplicationPackage {
     summary: string;
   }>;
   tailoredBio: string;
+  candidateReviewRequired?: boolean;
+  draftWarnings?: string[];
+  reviewConfirmedAt?: string;
   latexResume?: LatexResumePackage;
   followUpSequence?: FollowUpSequence;
 }
