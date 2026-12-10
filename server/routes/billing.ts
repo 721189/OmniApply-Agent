@@ -248,7 +248,7 @@ billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
 
     // Payment failures are recorded but do not terminally fail an order:
     // Razorpay orders may have multiple payment attempts.
-    await db.setPaymentWebhookEventStatus(eventId, 'ignored', `unsupported_event:${eventType}`);
+    await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'unsupported_event');
     return res.status(200).json({ accepted: true, processed: true, ignored: true });
   } catch (error) {
     console.error('[Billing Webhook Error]: Failed to persist signed webhook event');
