@@ -25,7 +25,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
   isOpen,
   onClose,
   currentUser,
-  doodleUrl = 'https://doodle.com/bp/omniapply/career-advisory',
+  doodleUrl = '',
   defaultTopic,
 }) => {
   const [selectedSessionType, setSelectedSessionType] = useState<'strategy' | 'mock' | 'poll'>('strategy');
@@ -35,7 +35,9 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
   if (!isOpen) return null;
 
   const candidateName = currentUser?.name || 'Candidate';
-  const personalizedBookingUrl = `${doodleUrl}?name=${encodeURIComponent(candidateName)}&session=${selectedSessionType}`;
+  const personalizedBookingUrl = doodleUrl ? `${doodleUrl}?name=${encodeURIComponent(candidateName)}&session=${selectedSessionType}` : '';
+  const activeDoodleUrl = selectedSessionType === 'poll' ? doodlePollCreateUrl : personalizedBookingUrl;
+  const canLaunchDoodle = Boolean(activeDoodleUrl);
   const doodlePollCreateUrl = `https://doodle.com/create?title=${encodeURIComponent(`Interview Availability: ${candidateName} - ${recruiterPollTitle}`)}`;
 
   const handleCopyLink = (url: string) => {
@@ -68,7 +70,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Book executive career coaching, schedule mock interviews, or generate recruiter polls.
+                Open a configured external scheduling page or create a Doodle poll. OmniApply does not provide or confirm advisory sessions.
               </p>
             </div>
           </div>
@@ -128,7 +130,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
                     <span>1-on-1 Executive Offer Strategy (45 min)</span>
                   </h4>
                   <p className="text-xs text-slate-300 mt-1">
-                    Live consultation with senior career advisory partners. We review counter-offers, equity packages, vesting schedules, and multi-offer leverage tactics.
+                    If an external booking page is configured, you can open it to arrange an offer-strategy session. The provider, availability, and session delivery are managed outside OmniApply.
                   </p>
                 </div>
                 <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-300 shrink-0">
@@ -139,7 +141,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
               <div className="pt-2 border-t border-indigo-500/20 flex flex-wrap gap-2 text-[11px] text-slate-300">
                 <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">Zoom / Google Meet</span>
                 <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">Game Theory Playbook</span>
-                <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">Verified Confidential</span>
+                <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">External provider</span>
               </div>
             </div>
           )}
@@ -152,7 +154,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
                     <span>System Design & Behavioral Mock Interview (60 min)</span>
                   </h4>
                   <p className="text-xs text-slate-300 mt-1">
-                    Realistic tech interview simulation tailored directly to your target company (Meta, Stripe, Google, Razorpay, or High-Growth Startups).
+                    Use a configured external booking page to request a mock interview. OmniApply does not deliver or confirm interview sessions.
                   </p>
                 </div>
                 <div className="p-2 rounded-lg bg-purple-500/20 text-purple-300 shrink-0">
@@ -198,19 +200,21 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
           <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
             <div className="text-xs font-semibold text-slate-300 flex items-center justify-between">
               <span>Your Doodle Link</span>
-              <span className="text-[10px] text-slate-500">Instant Calendar Sync</span>
+              <span className="text-[10px] text-slate-500">External provider page; no calendar sync from OmniApply</span>
             </div>
 
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 readOnly
-                value={selectedSessionType === 'poll' ? doodlePollCreateUrl : personalizedBookingUrl}
+                value={activeDoodleUrl}
+                placeholder={canLaunchDoodle ? '' : 'No external booking page configured'}
                 className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 font-mono select-all truncate"
               />
               <button
-                onClick={() => handleCopyLink(selectedSessionType === 'poll' ? doodlePollCreateUrl : personalizedBookingUrl)}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
+                onClick={() => handleCopyLink(activeDoodleUrl)}
+                disabled={!canLaunchDoodle}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
               >
                 {copiedLink ? (
                   <>
@@ -227,15 +231,25 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-              <a
-                href={selectedSessionType === 'poll' ? doodlePollCreateUrl : personalizedBookingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2"
-              >
-                <span>Launch on Doodle.com</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+              {canLaunchDoodle ? (
+                <a
+                  href={activeDoodleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2"
+                >
+                  <span>Open external Doodle page</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="w-full flex-1 py-2.5 px-4 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed"
+                >
+                  No booking page configured
+                </button>
+              )}
 
               <button
                 onClick={onClose}
@@ -250,7 +264,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
           <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-950/40 border border-dashed border-slate-800 text-[11px] text-slate-400">
             <UserCheck className="h-4 w-4 text-emerald-400 shrink-0" />
             <span>
-              Executive Pass members get unlimited priority booking credits through the verified Doodle calendar integration.
+              Doodle is an external service. No advisory provider, booking entitlement, or calendar synchronization is currently verified by OmniApply.
             </span>
           </div>
         </div>
