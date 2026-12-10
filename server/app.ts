@@ -70,21 +70,25 @@ export async function createApp() {
     next();
   });
 
-  // --- Tiered & Atomic Rate Limiter (Upstash Redis Atomic Pipeline + Memory Map Fallback) ---
+  // --- Tiered Rate Limiter (shared Redis in production; memory only in development) ---
   const localRateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
   app.use('/api/', async (req: Request, res: Response, next) => {
-    // In automated test environments, bypass rate limiter to prevent synthetic test throttling
-    if (process.env.NODE_ENV === 'test') {
-      return next();
-    }
+    // Health checks must remain available so the platform can detect dependency failures.
+    if (req.path === '/health') return next();
 
-    // Determine tier limit based on route sensitivity
-    let limit = 100; // General default: 100 req/min
+    // In automated test environments, bypass rate limiter to prevent synthetic test throttling.
+    if (process.env.NODE_ENV === 'test') return next();
+
+    let limit = 100;
     if (req.path.startsWith('/auth/')) {
-      limit = 15; // Auth endpoints: 15 req/min (anti-bruteforce)
-    } else if (req.path.startsWith('/analyze-profiles') || req.path.startsWith('/generate-application') || req.path.startsWith('/chat/message')) {
-      limit = 20; // Heavy AI endpoints: 20 req/min (abuse & resource protection)
+      limit = 15;
+    } else if (
+      req.path.startsWith('/analyze-profiles') ||
+      req.path.startsWith('/generate-application') ||
+      req.path.startsWith('/chat/message')
+    ) {
+      limit = 20;
     }
 
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
@@ -93,9 +97,16 @@ export async function createApp() {
     const windowBucket = Math.floor(now / (windowSeconds * 1000));
     const rateLimitKey = `ratelimit:${ip}:${req.path.split('/')[1] || 'api'}:${windowBucket}`;
 
-    // 1. Upstash Redis Atomic Server-Side Lua Script execution (Atomic INCR + EXPIRE)
     const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
     const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const production = isProductionEnvironment();
+
+    if (production && (!upstashUrl || !upstashToken)) {
+      return res.status(503).json({
+        error: 'Shared rate-limiting service is not configured.',
+        code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+      });
+    }
 
     if (upstashUrl && upstashToken) {
       try {
@@ -119,33 +130,54 @@ export async function createApp() {
             rateLimitKey,
             String(windowSeconds * 2),
           ]),
+          signal: AbortSignal.timeout(3000),
         });
 
-        if (evalRes.ok) {
-          const evalData: any = await evalRes.json();
-          // evalData = { result: 1 }
-          const currentCount = Number(evalData?.result || 1);
-          const remaining = Math.max(0, limit - currentCount);
-          const resetTime = (windowBucket + 1) * windowSeconds;
-
-          res.setHeader('X-RateLimit-Limit', limit);
-          res.setHeader('X-RateLimit-Remaining', remaining);
-          res.setHeader('X-RateLimit-Reset', resetTime);
-
-          if (currentCount > limit) {
-            return res.status(429).json({
-              error: 'Too many requests. Please slow down and try again.',
-              retryAfterSeconds: Math.max(1, resetTime - Math.floor(now / 1000)),
-            });
-          }
-          return next();
+        if (!evalRes.ok) {
+          throw new Error(`Rate-limit provider returned HTTP ${evalRes.status}`);
         }
+
+        const evalData: any = await evalRes.json();
+        const currentCount = Number(evalData?.result);
+        if (!Number.isSafeInteger(currentCount) || currentCount < 1) {
+          throw new Error('Rate-limit provider returned an invalid counter value');
+        }
+
+        const remaining = Math.max(0, limit - currentCount);
+        const resetTime = (windowBucket + 1) * windowSeconds;
+        res.setHeader('X-RateLimit-Limit', limit);
+        res.setHeader('X-RateLimit-Remaining', remaining);
+        res.setHeader('X-RateLimit-Reset', resetTime);
+
+        if (currentCount > limit) {
+          const retryAfterSeconds = Math.max(1, resetTime - Math.floor(now / 1000));
+          res.setHeader('Retry-After', retryAfterSeconds);
+          return res.status(429).json({
+            error: 'Too many requests. Please slow down and try again.',
+            retryAfterSeconds,
+          });
+        }
+        return next();
       } catch (redisErr) {
-        // Fall through to memory map on connection issue
+        if (production) {
+          console.error('[Rate Limit Backend Error]:', redisErr);
+          return res.status(503).json({
+            error: 'Shared rate-limiting service is temporarily unavailable.',
+            code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+          });
+        }
+        // Local development may use the in-memory limiter when Redis is unavailable.
       }
     }
 
-    // 2. High-performance In-Memory sliding window rate limiter fallback
+    if (production) {
+      return res.status(503).json({
+        error: 'Shared rate-limiting service is unavailable.',
+        code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+      });
+    }
+
+    // In-memory fallback is restricted to non-production single-process development.
     let record = localRateLimitMap.get(rateLimitKey);
     if (!record || now > record.resetAt) {
       record = { count: 1, resetAt: (windowBucket + 1) * windowSeconds * 1000 };
@@ -156,19 +188,20 @@ export async function createApp() {
 
     const remaining = Math.max(0, limit - record.count);
     const resetTime = Math.floor(record.resetAt / 1000);
-
     res.setHeader('X-RateLimit-Limit', limit);
     res.setHeader('X-RateLimit-Remaining', remaining);
     res.setHeader('X-RateLimit-Reset', resetTime);
 
     if (record.count > limit) {
+      const retryAfterSeconds = Math.max(1, resetTime - Math.floor(now / 1000));
+      res.setHeader('Retry-After', retryAfterSeconds);
       return res.status(429).json({
         error: 'Too many requests. Please slow down and try again.',
-        retryAfterSeconds: Math.max(1, resetTime - Math.floor(now / 1000)),
+        retryAfterSeconds,
       });
     }
 
-    next();
+    return next();
   });
 
   // Helper to parse cookies from headers
