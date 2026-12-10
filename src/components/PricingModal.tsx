@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Check, 
   Sparkles, 
@@ -49,29 +49,6 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
   const [isDoodleModalOpen, setIsDoodleModalOpen] = useState(false);
-  const [razorpayScriptLoaded, setRazorpayScriptLoaded] = useState(false);
-
-  // Load Razorpay Standard Checkout SDK
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if ((window as any).Razorpay) {
-      setRazorpayScriptLoaded(true);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => setRazorpayScriptLoaded(true);
-    script.onerror = () => {
-      console.warn('[Razorpay Notice]: Standard SDK script could not be loaded. Paid checkout remains unavailable.');
-    };
-    document.body.appendChild(script);
-
-    return () => {
-      // Keep script cached
-    };
-  }, []);
 
   if (!isOpen) return null;
 
@@ -97,7 +74,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
         body: JSON.stringify({
           tier,
           cycle: billingCycle,
-          currency,
+          currency: 'INR',
           email: currentUser?.email,
         }),
       });
