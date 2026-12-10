@@ -689,6 +689,13 @@ export class SQLiteDatabase {
     return userId ? tasks.filter((task) => task.userId === userId) : tasks;
   }
 
+  async deleteTasksForUser(userId: string): Promise<void> {
+    const tasks = await this.getAllTasks(userId);
+    for (const task of tasks) {
+      await runSql('DELETE FROM agent_tasks WHERE task_id = ?;', [task.taskId]);
+    }
+  }
+
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
     const rows = await allSql<any>(
       'SELECT * FROM chat_messages WHERE user_id = ? ORDER BY timestamp ASC;',
@@ -839,6 +846,7 @@ export class SQLiteDatabase {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
+    await this.deleteTasksForUser(userId);
     await runSql('DELETE FROM users WHERE id = ?;', [userId]);
     await runSql('DELETE FROM user_tokens WHERE user_id = ?;', [userId]);
     await runSql('DELETE FROM candidate_analyses WHERE user_id = ?;', [userId]);
