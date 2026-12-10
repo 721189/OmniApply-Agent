@@ -448,6 +448,108 @@ export class SQLiteDatabase {
     );
   }
 
+  /**
+   * Atomically convert a verified captured payment into a subscription.
+   * Callers must first verify the payment with Razorpay and compare all
+   * provider fields with the persisted order.
+   */
+  async activateCapturedPaymentOrder(input: {
+    orderId: string; userId: string; paymentId: string;
+    amountMinor: number; currency: 'INR' | 'USD';
+  }): Promise<'activated' | 'already_activated' | 'not_eligible'> {
+    await getDb();
+    const now = new Date();
+    const pgClient = pgPool ? await pgPool.connect() : null;
+    const query = async (sql: string, params: any[] = []) => {
+      if (pgClient) return pgClient.query(convertParamsForPg(sql), params);
+      dbInstance!.run(sql, params);
+      return { rowCount: dbInstance!.getRowsModified(), rows: [] as any[] };
+    };
+    const selectOrder = async () => {
+      if (pgClient) {
+        const result = await pgClient.query(
+          'SELECT * FROM payment_orders WHERE id = $1 AND user_id = $2 FOR UPDATE',
+          [input.orderId, input.userId]
+        );
+        return result.rows[0];
+      }
+      const stmt = dbInstance!.prepare(
+        'SELECT * FROM payment_orders WHERE id = ? AND user_id = ?',
+        [input.orderId, input.userId]
+      );
+      const found = stmt.step() ? stmt.getAsObject() : undefined;
+      stmt.free();
+      return found;
+    };
+
+    try {
+      if (pgClient) await pgClient.query('BEGIN');
+      else dbInstance!.run('BEGIN IMMEDIATE');
+
+      const order: any = await selectOrder();
+      if (!order) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      if (order.status === 'captured' && order.provider_payment_id === input.paymentId) {
+        if (pgClient) await pgClient.query('COMMIT');
+        else { dbInstance!.run('COMMIT'); persistDb(); }
+        return 'already_activated';
+      }
+
+      if (
+        order.status !== 'created' ||
+        Number(order.amount_minor) !== input.amountMinor ||
+        order.currency !== input.currency ||
+        new Date(order.expires_at).getTime() <= now.getTime() ||
+        !['pro', 'executive'].includes(order.plan_id)
+      ) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      const expiresAt = new Date(now);
+      const months = order.billing_cycle === 'quarterly' ? 3 : 1;
+      const originalDay = expiresAt.getUTCDate();
+      expiresAt.setUTCDate(1);
+      expiresAt.setUTCMonth(expiresAt.getUTCMonth() + months);
+      const lastDay = new Date(Date.UTC(
+        expiresAt.getUTCFullYear(), expiresAt.getUTCMonth() + 1, 0
+      )).getUTCDate();
+      expiresAt.setUTCDate(Math.min(originalDay, lastDay));
+
+      await query(
+        `UPDATE payment_orders
+         SET status = 'captured', provider_payment_id = ?, captured_at = ?, updated_at = ?
+         WHERE id = ? AND user_id = ? AND status = 'created'`,
+        [input.paymentId, now.toISOString(), now.toISOString(), input.orderId, input.userId]
+      );
+      const userUpdate = await query(
+        `UPDATE users SET tier = ?, subscription_status = 'active', subscription_expires_at = ?
+         WHERE id = ? AND is_verified = 1`,
+        [order.plan_id, expiresAt.toISOString(), input.userId]
+      );
+      if ((userUpdate.rowCount || 0) !== 1) {
+        throw new Error('Verified account could not be activated');
+      }
+
+      if (pgClient) await pgClient.query('COMMIT');
+      else { dbInstance!.run('COMMIT'); persistDb(); }
+      return 'activated';
+    } catch (error) {
+      try {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+      } catch {}
+      throw error;
+    } finally {
+      pgClient?.release();
+    }
+  }
+
   async attachProviderOrderToPayment(input: {
     id: string; userId: string; providerOrderId: string;
   }): Promise<boolean> {
