@@ -6,7 +6,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-Google_AI-4285F4?style=flat-square&logo=google&logoColor=white)](https://ai.google.dev/)
 [![Status](https://img.shields.io/badge/Release-v2.0_Commercial-emerald?style=flat-square)]()
-[![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-not%20yet%20published-lightgrey?style=flat-square)](#licensing)
 
 **OmniApply AI** is an engineering-first career assistant and application preparation engine. It ingests your authentic technical footprint across **GitHub, LeetCode, Substack, LinkedIn, and Portfolio sites**, parses job requirements, and generates ATS-optimized resumes, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), 4-stage recruiter follow-ups with calendar sync, and interactive offer negotiation models.
 
@@ -195,10 +195,10 @@ stateDiagram-v2
 | **Code Footprint Ingestion** | ❌ None (Manual copy-paste) | ✅ Direct GitHub API & repo analysis | Cites real commit histories, language breakdowns, and architecture. |
 | **Hallucination Prevention** | ❌ High (Invented metrics & jobs) | ✅ Strict Grounding on public profiles | Prevents awkward interview situations where you cannot defend your resume. |
 | **Platform Pitch Specialization** | ❌ Generic cover letter output | ✅ Wellfound, LinkedIn, Internshala, ATS | Tailors length, tone, and format to each platform's culture. |
-| **ATS OCR Structure** | ⚠️ Often introduces tables/columns | ✅ Strict Single-Column standard layout | Ensures 100% readability across Greenhouse, Lever, and Workday. |
+| **ATS OCR Structure** | ⚠️ Often introduces tables/columns | ✅ Single-column resume formatting | Designed to be ATS-friendly; compatibility must be checked against each employer's system. |
 | **Follow-up Timing** | ❌ None | ✅ 4-Stage Cadence + RFC 5545 `.ics` | Automatically populates follow-up reminders in your calendar. |
 | **Offer Negotiation Model** | ⚠️ Generic tips | ✅ Levels.fyi Percentiles + 409A Equity math | Evaluates tax, vesting cliffs, and startup dilution scenarios. |
-| **Data Privacy** | ❌ Uploaded to 3P training sets | ✅ Self-Serve Account & Data Export/Purge | Full GDPR-compliant data export and deletion at any time. |
+| **Data Controls** | Depends on the provider | ✅ Account export and deletion endpoints | Export and deletion features exist; legal compliance and end-to-end deletion coverage still require independent validation. |
 
 ---
 
@@ -233,10 +233,9 @@ stateDiagram-v2
 - **Internshala**: Formatted answers to platform screening prompts (e.g., "Why should you be hired for this internship?").
 - **Enterprise ATS**: Formal cover letter, tailored resume bullets, and technical screening responses.
 
-### 6. Razorpay Commercial Billing & Doodle 1:1 Advisory
-- **Razorpay Integration**: Native checkout supporting **UPI (Google Pay, PhonePe, Paytm), Netbanking, and International Credit/Debit Cards** in INR (₹) and USD ($).
-- **HMAC Signature Verification**: Secure server-side validation using SHA-256 HMAC tokens.
-- **Doodle 1:1 Advisory Scheduling**: Built-in executive career strategy booking with instant calendar invite dispatch.
+### 6. Billing & Advisory
+- **Payment lifecycle**: Razorpay order verification, webhook handling, durable payment records, and subscription safeguards are under development and review. **Customer checkout is currently disabled**; do not treat paid plans as purchasable.
+- **Advisory scheduling**: Doodle booking is an external scheduling link/configuration, not a verified native calendar reservation workflow.
 
 ### 7. Fail-Closed PostgreSQL & Local SQLite WASM Engine
 - **Production Persistence**: Direct PostgreSQL integration (`DATABASE_URL`) with fail-closed security in production.
@@ -312,7 +311,7 @@ stateDiagram-v2
 ## 🚀 Local Development & Quickstart
 
 ### Prerequisites
-- **Node.js**: 18.x or higher
+- **Node.js**: 22.x (matches CI)
 - **npm**: 9.x or higher
 
 ### Quickstart Steps
@@ -343,7 +342,7 @@ stateDiagram-v2
    # Database (PostgreSQL for production; local dev defaults to embedded SQLite)
    DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 
-   # Commerce & Payments (Optional for local testing; mock fallback provided)
+   # Commerce & Payments (checkout remains disabled until provider sandbox E2E validation)
    RAZORPAY_KEY_ID=rzp_test_your_key_id
    RAZORPAY_KEY_SECRET=your_key_secret
 
@@ -369,6 +368,10 @@ stateDiagram-v2
    ```
 
 ---
+
+## Licensing
+
+No license file is currently published in this repository. The MIT badge and any implication of open-source reuse have therefore been removed. Until the owner publishes an explicit license, no permission to copy, modify, redistribute, or commercially reuse the source code should be assumed. A commercial or dual-licensing model should be selected and reviewed before external distribution.
 
 ## 💡 Honest Disclosures & Operational Constraints
 
