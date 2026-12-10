@@ -182,12 +182,74 @@ billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
       return res.status(409).json({ error: 'Webhook event identifier conflicts with a previously received payload' });
     }
 
-    return res.status(result === 'inserted' ? 202 : 200).json({
-      accepted: true,
-      duplicate: result === 'duplicate',
-      processed: false,
-      message: 'Webhook durably recorded; entitlement reconciliation is not enabled.',
-    });
+    const priorStatus = await db.getPaymentWebhookEventStatus(eventId);
+    if (priorStatus === 'processed' || priorStatus === 'ignored') {
+      return res.status(200).json({ accepted: true, duplicate: true, processed: true });
+    }
+
+    if (eventType === 'payment.captured' || eventType === 'order.paid') {
+      const paymentEntity = req.body?.payload?.payment?.entity;
+      const paymentId = paymentEntity?.id;
+      if (
+        typeof providerOrderId !== 'string' ||
+        typeof paymentId !== 'string' ||
+        !/^pay_[A-Za-z0-9]+$/.test(paymentId)
+      ) {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'invalid_payment_entity');
+        return res.status(503).json({ error: 'Webhook payment details are incomplete; provider should retry' });
+      }
+
+      const order = await db.getPaymentOrderByProviderOrderId(providerOrderId);
+      if (!order) {
+        await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'unknown_provider_order');
+        return res.status(202).json({ accepted: true, processed: true, ignored: true });
+      }
+
+      let providerPayment;
+      try {
+        providerPayment = await fetchRazorpayPayment(paymentId);
+      } catch {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'provider_lookup_failed');
+        return res.status(503).json({ error: 'Unable to reconcile payment with Razorpay; provider should retry' });
+      }
+
+      if (
+        providerPayment.id !== paymentId ||
+        providerPayment.order_id !== providerOrderId ||
+        providerPayment.amount !== Number(order.amount_minor) ||
+        providerPayment.currency !== order.currency ||
+        providerPayment.status !== 'captured' ||
+        providerPayment.captured !== true
+      ) {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'provider_payment_mismatch');
+        return res.status(503).json({ error: 'Payment is not yet confirmed as captured; provider should retry' });
+      }
+
+      const activation = await db.activateCapturedPaymentOrder({
+        orderId: order.id,
+        userId: order.user_id,
+        paymentId,
+        amountMinor: providerPayment.amount,
+        currency: providerPayment.currency as 'INR' | 'USD',
+      });
+      if (activation === 'not_eligible') {
+        await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'local_order_not_eligible');
+        return res.status(202).json({ accepted: true, processed: true, ignored: true });
+      }
+
+      await db.setPaymentWebhookEventStatus(eventId, 'processed');
+      return res.status(200).json({
+        accepted: true,
+        duplicate: result === 'duplicate',
+        processed: true,
+        alreadyActivated: activation === 'already_activated',
+      });
+    }
+
+    // Payment failures are recorded but do not terminally fail an order:
+    // Razorpay orders may have multiple payment attempts.
+    await db.setPaymentWebhookEventStatus(eventId, 'ignored', `unsupported_event:${eventType}`);
+    return res.status(200).json({ accepted: true, processed: true, ignored: true });
   } catch (error) {
     console.error('[Billing Webhook Error]: Failed to persist signed webhook event');
     return res.status(503).json({ error: 'Webhook could not be durably recorded; provider should retry' });
