@@ -14,6 +14,8 @@ import { atsRouter } from './routes/ats';
 import { ProfileUrls, PlatformType, JobApplication, AgentTask } from '../src/types';
 
 export async function createApp() {
+  // Do not accept traffic until the configured durable database has migrated successfully.
+  await db.initialize();
   const app = express();
 
   app.use(express.json({ limit: '10mb' }));
