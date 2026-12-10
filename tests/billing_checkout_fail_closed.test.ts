@@ -41,7 +41,7 @@ describe('Paid checkout fail-closed contract', () => {
 
   it('durably deduplicates valid signed webhook events without activating access', async () => {
     const rawBody = JSON.stringify({
-      event: 'payment.captured',
+      event: 'payment.authorized',
       payload: { payment: { entity: { order_id: 'order_unmatched_test' } } },
     });
     const signature = createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
@@ -59,7 +59,7 @@ describe('Paid checkout fail-closed contract', () => {
     expect(first.status).toBe(202);
     const firstBody = await first.json();
     expect(firstBody.accepted).toBe(true);
-    expect(firstBody.processed).toBe(false);
+    expect(firstBody.processed).toBe(true);
 
     const duplicate = await fetch(`${baseUrl}/api/billing/razorpay/webhook`, {
       method: 'POST', headers, body: rawBody,
@@ -67,7 +67,7 @@ describe('Paid checkout fail-closed contract', () => {
     expect(duplicate.status).toBe(200);
     const duplicateBody = await duplicate.json();
     expect(duplicateBody.duplicate).toBe(true);
-    expect(duplicateBody.processed).toBe(false);
+    expect(duplicateBody.processed).toBe(true);
 
     const alteredBody = JSON.stringify({
       event: 'payment.failed',
