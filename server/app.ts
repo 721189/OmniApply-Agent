@@ -557,6 +557,7 @@ export async function createApp() {
 
   // --- 3. Profile Ingestion & Deep Analysis Routes ---
   app.post('/api/analyze-profiles', async (req: Request, res: Response) => {
+    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
@@ -584,7 +585,7 @@ export async function createApp() {
         ? userName.trim().slice(0, 120)
         : user.name || 'Candidate';
 
-      const taskId = `task-analysis-${Date.now()}`;
+      const taskId = `task-analysis-${randomUUID()}`;
       const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
@@ -605,6 +606,7 @@ export async function createApp() {
           },
         ],
       };
+      taskForFailure = task;
       await db.saveTask(task);
 
       const analysis = await analyzeCandidateProfiles(
@@ -630,8 +632,22 @@ export async function createApp() {
 
       res.json({ success: true, taskId, analysis });
     } catch (err: any) {
+      if (taskForFailure) {
+        taskForFailure.status = 'failed';
+        taskForFailure.currentStage = 'Failed';
+        taskForFailure.error = 'Profile analysis failed. Please retry.';
+        taskForFailure.completedAt = new Date().toISOString();
+        try {
+          await db.saveTask(taskForFailure);
+        } catch (persistError) {
+          console.error('Failed to persist profile-analysis failure state:', persistError);
+        }
+      }
       console.error('Error analyzing candidate profiles:', err);
-      res.status(500).json({ error: err.message || 'Failed to analyze profiles' });
+      res.status(500).json({
+        error: 'Profile analysis failed. Please try again.',
+        requestId: (req as any).id,
+      });
     }
   });
 
@@ -644,6 +660,7 @@ export async function createApp() {
 
   // --- 4. Application Package Generation Routes ---
   app.post('/api/generate-application', async (req: Request, res: Response) => {
+    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
@@ -679,7 +696,7 @@ export async function createApp() {
         });
       }
 
-      const taskId = `task-appgen-${Date.now()}`;
+      const taskId = `task-appgen-${randomUUID()}`;
       const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
@@ -700,6 +717,7 @@ export async function createApp() {
           },
         ],
       };
+      taskForFailure = task;
       await db.saveTask(task);
 
       const applicationPackage = await generateApplicationPackage(
@@ -751,8 +769,22 @@ export async function createApp() {
         applicationPackage,
       });
     } catch (err: any) {
+      if (taskForFailure) {
+        taskForFailure.status = 'failed';
+        taskForFailure.currentStage = 'Failed';
+        taskForFailure.error = 'Application generation failed. Please retry.';
+        taskForFailure.completedAt = new Date().toISOString();
+        try {
+          await db.saveTask(taskForFailure);
+        } catch (persistError) {
+          console.error('Failed to persist application-generation failure state:', persistError);
+        }
+      }
       console.error('Error generating application package:', err);
-      res.status(500).json({ error: err.message || 'Failed to generate application package' });
+      res.status(500).json({
+        error: 'Application generation failed. Please try again.',
+        requestId: (req as any).id,
+      });
     }
   });
 
