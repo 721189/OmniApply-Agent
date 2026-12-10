@@ -528,9 +528,10 @@ export class SQLiteDatabase {
         [input.paymentId, now.toISOString(), now.toISOString(), input.orderId, input.userId]
       );
       const userUpdate = await query(
-        `UPDATE users SET tier = ?, subscription_status = 'active', subscription_expires_at = ?
+        `UPDATE users
+         SET tier = ?, subscription_status = 'active', subscription_expires_at = ?, subscription_payment_order_id = ?
          WHERE id = ? AND is_verified = 1`,
-        [order.plan_id, expiresAt.toISOString(), input.userId]
+        [order.plan_id, expiresAt.toISOString(), input.orderId, input.userId]
       );
       if ((userUpdate.rowCount || 0) !== 1) {
         throw new Error('Verified account could not be activated');
