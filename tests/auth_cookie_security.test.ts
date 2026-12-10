@@ -95,7 +95,18 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
     const sessionCookie = setCookie!.split(';')[0];
 
     const originalNodeEnv = process.env.NODE_ENV;
+    const originalRateUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const originalRateToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const originalFetch = globalThis.fetch;
     process.env.NODE_ENV = 'production';
+    process.env.UPSTASH_REDIS_REST_URL = 'https://rate-limit.test';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('https://rate-limit.test')) {
+        return new Response(JSON.stringify({ result: 1 }), { status: 200 });
+      }
+      return originalFetch(input, init);
+    };
     try {
       const noOrigin = await fetch(`${serverUrl}/api/auth/logout`, {
         method: 'POST',
@@ -115,8 +126,13 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
       });
       expect(sameOrigin.status).toBe(200);
     } finally {
+      globalThis.fetch = originalFetch;
       if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = originalNodeEnv;
+      if (originalRateUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = originalRateUrl;
+      if (originalRateToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = originalRateToken;
     }
   });
 
