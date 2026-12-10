@@ -26,6 +26,7 @@ import {
 import { 
   hashPassword, 
   verifyPassword, 
+  needsPasswordRehash, 
   generateSignedToken, 
   verifySignedToken,
   generateSecureVerificationCode,
@@ -888,6 +889,18 @@ export class SQLiteDatabase {
       return { success: false, error: 'Please verify your email before signing in.' };
     }
 
+    if (needsPasswordRehash(user.passwordSalt)) {
+      const upgradedPassword = hashPassword(password);
+      user.passwordHash = upgradedPassword.hash;
+      user.passwordSalt = upgradedPassword.salt;
+      try {
+        await this.insertUserRecord(user);
+      } catch (rehashError) {
+        // Authentication remains available; the next successful login retries the upgrade.
+        console.error('Password hash upgrade could not be persisted:', rehashError);
+      }
+    }
+
     const { token } = generateSignedToken(user.id, user.tokenVersion || 1);
     this.userTokensMap.set(token, user.id);
     await runSql('INSERT OR REPLACE INTO user_tokens (token, user_id, created_at) VALUES (?, ?, ?);', [
@@ -938,11 +951,13 @@ export class SQLiteDatabase {
       passwordHash: passwordRecord?.hash,
       passwordSalt: passwordRecord?.salt,
       savedUrls: {
-        linkedin: `https://linkedin.com/in/${name.toLowerCase().replace(/\s+/g, '-')}`,
-        github: `https://github.com/${name.toLowerCase().replace(/\s+/g, '')}`,
-        leetcode: `https://leetcode.com/u/${name.toLowerCase().replace(/\s+/g, '_')}`,
-        substack: `https://${name.toLowerCase().replace(/\s+/g, '')}.substack.com`,
-        twitter: `https://x.com/${name.toLowerCase().replace(/\s+/g, '_')}`,
+        linkedin: '',
+        github: '',
+        leetcode: '',
+        substack: '',
+        twitter: '',
+        portfolio: '',
+        resumeText: '',
       },
     };
 
