@@ -7,6 +7,8 @@ import {
   getDoodleLinks,
   createRazorpayOrder,
   verifyRazorpayWebhookSignature,
+  verifyRazorpayPaymentSignature,
+  fetchRazorpayPayment,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
 
@@ -301,16 +303,80 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
  * Verify Razorpay payment and activate subscription tier
  */
 billingRouter.post('/razorpay/verify-payment', async (req: Request, res: Response) => {
-  const user = await getUserFromReq(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Authentication required to activate plan subscription' });
-  }
+  try {
+    const user = await getUserFromReq(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to activate plan subscription' });
+    }
 
-  // Deliberately fail closed until order ownership, captured status, amount/currency,
-  // idempotency and webhook reconciliation are persisted and independently verified.
-  return res.status(503).json({
-    error: 'Paid subscription activation is temporarily unavailable while payment verification is hardened.',
-  });
+    const orderId = req.body?.razorpay_order_id;
+    const paymentId = req.body?.razorpay_payment_id;
+    const signature = req.body?.razorpay_signature;
+    if (
+      typeof orderId !== 'string' ||
+      typeof paymentId !== 'string' ||
+      typeof signature !== 'string' ||
+      !/^order_[A-Za-z0-9]+$/.test(orderId) ||
+      !/^pay_[A-Za-z0-9]+$/.test(paymentId)
+    ) {
+      return res.status(400).json({ error: 'Invalid payment verification details' });
+    }
+
+    if (!verifyRazorpayPaymentSignature(orderId, paymentId, signature)) {
+      return res.status(400).json({ error: 'Payment signature verification failed' });
+    }
+
+    const order = await db.getPaymentOrderForUser(orderId, user.id);
+    if (!order) {
+      return res.status(404).json({ error: 'Payment order not found for this account' });
+    }
+
+    let providerPayment;
+    try {
+      providerPayment = await fetchRazorpayPayment(paymentId);
+    } catch {
+      return res.status(502).json({ error: 'Unable to confirm payment status with Razorpay; retry verification' });
+    }
+
+    if (
+      providerPayment.id !== paymentId ||
+      providerPayment.order_id !== orderId ||
+      providerPayment.amount !== Number(order.amount_minor) ||
+      providerPayment.currency !== order.currency ||
+      providerPayment.status !== 'captured' ||
+      providerPayment.captured !== true
+    ) {
+      return res.status(409).json({
+        error: 'Payment is not confirmed as captured for this order; no subscription was activated',
+      });
+    }
+
+    const activation = await db.activateCapturedPaymentOrder({
+      orderId: order.id,
+      userId: user.id,
+      paymentId,
+      amountMinor: providerPayment.amount,
+      currency: providerPayment.currency as 'INR' | 'USD',
+    });
+
+    if (activation === 'not_eligible') {
+      return res.status(409).json({ error: 'Payment order is expired, mismatched or no longer eligible' });
+    }
+
+    const updatedUser = await db.getUserById(user.id);
+    if (!updatedUser) {
+      return res.status(500).json({ error: 'Subscription was activated but account could not be reloaded' });
+    }
+
+    return res.json({
+      success: true,
+      alreadyActivated: activation === 'already_activated',
+      user: db.sanitizeUser(updatedUser),
+    });
+  } catch (error) {
+    console.error('[Billing Verify Payment Error]: Payment reconciliation failed');
+    return res.status(500).json({ error: 'Payment verification could not be completed' });
+  }
 });
 
 /**
