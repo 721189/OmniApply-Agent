@@ -75,6 +75,11 @@ export async function createApp() {
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     if (isProductionEnvironment()) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      // Report-only until external resource requirements are confirmed in browser QA.
+      res.setHeader(
+        'Content-Security-Policy-Report-Only',
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; worker-src 'self' blob:; upgrade-insecure-requests"
+      );
     }
     next();
   });
