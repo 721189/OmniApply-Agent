@@ -84,23 +84,23 @@ CRITICAL ANTI-FABRICATION AND GROUNDING RULES:
 
 Return a strictly valid JSON object with the following schema:
 {
-  "coverLetter": "Comprehensive, compelling 3-4 paragraph markdown cover letter customized for ${companyName} mentioning specific tech stack alignment, concrete impact from candidate projects, and why this candidate's verified skills align with the role.",
+  "coverLetter": "Factual application draft using only supported candidate evidence; use [CANDIDATE INPUT REQUIRED: ...] placeholders for missing personal history, impact, or motivation.",
   "elevatorPitch": "Punchy 2-sentence pitch for recruiter direct message / quick scan.",
   "platformSpecific": {
     "wellfound": {
-      "founderPitchNote": "Direct, conversational, high-ownership 400-500 character note to the founder on Wellfound explaining immediate product impact based on verified skills.",
-      "whyThisStartup": "Detailed 2-paragraph reasoning on why ${companyName}'s product, business model, and engineering challenges excite the candidate.",
+      "founderPitchNote": "[CANDIDATE INPUT REQUIRED: add a concise, factual note using your own relevant experience.]",
+      "whyThisStartup": "[CANDIDATE INPUT REQUIRED: explain your actual interest after researching the company.]",
       "equityVsSalaryPreference": "[CANDIDATE INPUT REQUIRED: compensation and equity preference]",
-      "proudestAchievementInStartupEnvironment": "Detailed story of shipping a feature or scaling an architecture, strictly grounded in the provided dossier.",
+      "proudestAchievementInStartupEnvironment": "[CANDIDATE INPUT REQUIRED: describe a real achievement and your personal contribution.]",
       "expectedSalaryRange": "${salaryExpectation || '[CANDIDATE INPUT REQUIRED: salary expectation]'}"
     },
     "linkedin": {
       "recruiterInMailSubject": "e.g. Application: ${jobTitle} | ${candidate.fullName} (GitHub & LeetCode profile enclosed)",
-      "recruiterInMailBody": "Polite, high-impact recruiter outreach note highlighting 3 exact bullet points matching their JD.",
-      "connectionRequestNote": "300 character max personalized LinkedIn connection invite to the hiring manager.",
+      "recruiterInMailBody": "Factual recruiter outreach note. If the dossier lacks three supported examples, insert [CANDIDATE INPUT REQUIRED: ...] placeholders.",
+      "connectionRequestNote": "Brief neutral connection request without unsupported claims about the candidate.",
       "easyApplyQnA": [
         { "question": "How many years of work experience do you have with the primary tech stack?", "answer": "[CANDIDATE INPUT REQUIRED: years of relevant experience]" },
-        { "question": "Are you legally authorized to work in the role location?", "answer": "State work authorization only if explicitly mentioned in the dossier, otherwise state 'Open to discussing work authorization and visa requirements'." },
+        { "question": "Are you legally authorized to work in the role location?", "answer": "[CANDIDATE INPUT REQUIRED: confirm work authorization for the role location.]" },
         { "question": "What is your notice period / start date?", "answer": "${noticePeriod || '[CANDIDATE INPUT REQUIRED: notice period and earliest start date]'}" }
       ]
     },
@@ -136,45 +136,19 @@ Return a strictly valid JSON object with the following schema:
     {
       "question": "What is your approach to code quality, testing, and continuous deployment?",
       "answer": "[CANDIDATE INPUT REQUIRED: describe your actual testing and delivery practices.]",
-      "rationale": "Reassures engineering leadership of low regression risk."
+      "rationale": "No testing practices or risk profile is inferred."
     }
   ],
   "atsReport": {
-    "score": 94,
-    "matchedKeywords": ["TypeScript", "React", "Node.js", "Redis", "Distributed Systems", "REST API", "Database Optimization", "CI/CD", "System Design"],
-    "missingKeywords": ["GraphQL", "Kafka", "AWS Lambda"],
-    "strengths": [
-      "Outstanding alignment with core full-stack stack requirements.",
-      "Strong LeetCode rating confirms high likelihood of passing rigorous live technical screenings.",
-      "Proven public code on GitHub provides verifiable validation of coding standards."
-    ],
-    "recommendations": [
-      "Mention any auxiliary experience with message queues or event streams during the initial recruiter screen.",
-      "Highlight the architectural modularity and testing coverage of your featured GitHub repository during technical interviews."
-    ],
-    "executiveAlignmentSummary": "The candidate matches 94% of critical requirements with high upside in technical velocity and communication."
+    "score": 0,
+    "matchedKeywords": [],
+    "missingKeywords": [],
+    "strengths": [],
+    "recommendations": ["Add candidate-confirmed examples for the required skills before submitting."],
+    "executiveAlignmentSummary": "No validated ATS scoring benchmark is available. Review candidate evidence and job requirements manually."
   },
-  "keyProjectsShowcase": [
-    {
-      "projectName": "Distributed Event Pipeline",
-      "relevanceToRole": "Directly maps to the scalable backend and caching needs of ${companyName}.",
-      "sourcePlatform": "GitHub (@${candidate.githubMetrics.username})",
-      "summary": "High-throughput asynchronous event processing engine built with TypeScript and Redis."
-    },
-    {
-      "projectName": "Algorithmic Problem Solving Portfolio",
-      "relevanceToRole": "Proves deep computer science fundamentals and runtime optimization capabilities.",
-      "sourcePlatform": "LeetCode (${candidate.leetcodeMetrics.totalSolved} solved)",
-      "summary": "Mastery of graph algorithms, dynamic programming, and data structure design."
-    },
-    {
-      "projectName": "Technical Engineering Publications",
-      "relevanceToRole": "Demonstrates ability to document complex systems and communicate clearly.",
-      "sourcePlatform": "Substack",
-      "summary": "In-depth articles covering database internals and scalable architecture patterns."
-    }
-  ],
-  "tailoredBio": "Passionate Software Engineer combining strong algorithmic fundamentals (${candidate.leetcodeMetrics.totalSolved}+ LeetCode problems) with hands-on full-stack product engineering across React, Node.js, and distributed architectures."
+  "keyProjectsShowcase": [],
+  "tailoredBio": "[CANDIDATE INPUT REQUIRED: add a factual professional bio based on your confirmed experience and evidence.]"
 }`;
 
     const response = await generateContentWithFallback({
