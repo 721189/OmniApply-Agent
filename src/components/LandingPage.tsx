@@ -81,7 +81,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       keySkills: ['Rust / Go', 'Raft Consensus', 'Distributed Tracing', 'P99 Latency Tuning'],
       repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
       sampleHook: '[CANDIDATE INPUT REQUIRED: add a real project, your personal contribution, and a measured result.]',
-      fullDescription: `Stripe's Infrastructure engineering team is seeking a Example Backend Engineer role to scale core ledger consensus, reduce latency on high-throughput financial transactions, and maintain 99.999% availability under multi-region failover.`,
+      fullDescription: `Illustrative backend systems job description. Example requirements may include distributed systems, API design, reliability, and data storage. This is not a live job posting.`,
     },
     {
       title: 'AI Application Engineer (Example Role)',
@@ -91,7 +91,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       keySkills: ['TypeScript / Next.js', 'LLM Agents & Tool Use', 'Streaming Edge Runtimes', 'PostgreSQL'],
       repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
       sampleHook: '[CANDIDATE INPUT REQUIRED: describe a real AI project and your personal contribution.]',
-      fullDescription: `Vercel is looking for an exceptional Staff AI Engineer to drive edge agent primitives, real-time code streaming compilers, and production AI developer infrastructure.`,
+      fullDescription: `Illustrative AI application engineering job description. Example requirements may include TypeScript, model integration, streaming APIs, and database-backed applications. This is not a live job posting.`,
     },
     {
       title: 'Platform Reliability Engineer (Example Role)',
@@ -101,7 +101,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       keySkills: ['Kubernetes / EKS', 'Zero-Downtime Migration', 'Terraform', 'Kafka & UPI Pipelines'],
       repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
       sampleHook: '[CANDIDATE INPUT REQUIRED: add a real reliability example and measured result.]',
-      fullDescription: `Razorpay platform engineering powers millions of digital payments daily. Looking for an SRE to build resilient, fault-tolerant infrastructure handling peak festive traffic with 99.999% uptime.`,
+      fullDescription: `Illustrative platform reliability job description. Example requirements may include deployment automation, observability, incident response, and service reliability. This is not a live job posting.`,
     },
   ];
 
