@@ -244,8 +244,14 @@ export function verifyRazorpayPaymentSignature(
     return false;
   }
 
-  // Synthetic sandbox IDs/signatures are never proof of a real payment.
-  if (!config.isConfigured || !signature || orderId.startsWith('order_')) {
+  // Razorpay IDs legitimately use these prefixes. Reject malformed or
+  // synthetic-looking IDs by format, not by rejecting every order_* ID.
+  if (
+    !config.isConfigured ||
+    !/^order_[A-Za-z0-9]+$/.test(orderId) ||
+    !/^pay_[A-Za-z0-9]+$/.test(paymentId) ||
+    !/^[a-f0-9]{64}$/i.test(signature)
+  ) {
     return false;
   }
 
