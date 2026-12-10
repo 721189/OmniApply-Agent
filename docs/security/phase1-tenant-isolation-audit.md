@@ -22,8 +22,8 @@
 ### Architectural limitations
 
 - This is currently an individual-account isolation model, **not organisation-level multi-tenancy**. There are no organisation memberships, tenant roles, RBAC policy engine, SSO or SCIM controls.
-- Task list retrieval currently reads task rows before filtering by owner in application code. It does not expose other users' tasks in the response, but it is less efficient and provides a weaker database-level isolation boundary than an indexed owner column and owner-scoped query.
-- The task write path performs an ownership pre-check before an upsert. Concurrent writes with colliding task IDs should be guarded by a database uniqueness/ownership constraint rather than relying only on a read-then-write check.
+- Task ownership has now been promoted into the relational schema by migration v7: existing owner IDs are backfilled from task JSON and an indexed `user_id` column supports owner-scoped reads and deletes.
+- Task writes now use a single `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE existing_owner = incoming_owner` statement. A conflicting task ID owned by another account results in zero changed rows and is rejected, avoiding the previous read-then-write race.
 - Guest chat identifiers are bearer capabilities: possession of the guest cookie grants access to that guest conversation. They are generated with UUID entropy in the active API path; they must never be logged or exposed in URLs or analytics.
 - This review does not establish safety against SQL/database administrator access, compromised application credentials, malicious dependencies, or infrastructure-level compromise.
 
@@ -42,12 +42,12 @@ The existing `tests/tenant_isolation.test.ts` already covers task list/detail is
 
 ## Phase 1 acceptance criteria
 
-- [ ] New API authorization matrix passes on exact branch head.
-- [ ] Existing full test suite and TypeScript check pass.
+- [x] API authorization matrix passes on the pre-migration test head (`e56092d`); the migration/atomic-write extension is awaiting exact-head CI.
+- [ ] Exact-head full test suite, TypeScript check and production build pass with migration v7.
 - [ ] Review all authenticated routes and all DB methods reachable from them; no unreviewed sensitive route remains.
 - [ ] Fix any confirmed cross-account read/write, IDOR, mass-assignment or privilege-escalation finding.
 - [ ] Add PostgreSQL-backed authorization tests, not SQLite-only evidence.
-- [ ] Review session revocation, account deletion cascades, guest-chat capability handling and race conditions.
+- [ ] Review session revocation, account deletion cascades, guest-chat capability handling and PostgreSQL race conditions.
 - [ ] Independent security review / penetration test completed before organisational pilot.
 
 **Decision:** Phase 1 is not complete until the full route and persistence review, exact-head CI, and PostgreSQL-backed tests are complete. Passing these tests is necessary but not sufficient for production approval.
