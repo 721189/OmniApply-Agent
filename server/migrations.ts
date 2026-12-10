@@ -308,6 +308,21 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_webhook_events(payment_order_id, received_at DESC)`,
     ],
   },
+  {
+    version: 6,
+    name: '006_subscription_payment_provenance',
+    pgUp: `
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS subscription_payment_order_id UUID
+        REFERENCES payment_orders(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order
+        ON users(subscription_payment_order_id);
+    `,
+    sqliteUp: [
+      `ALTER TABLE users ADD COLUMN subscription_payment_order_id TEXT REFERENCES payment_orders(id) ON DELETE SET NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order ON users(subscription_payment_order_id)`,
+    ],
+  },
 ];
 
  /**
