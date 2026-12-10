@@ -84,6 +84,70 @@ describe('Paid checkout fail-closed contract', () => {
     expect(conflict.status).toBe(409);
   });
 
+  it('reconciles signed payment.captured webhooks and activates the owner-bound plan', async () => {
+    const orderId = randomUUID();
+    const providerOrderId = 'order_WebhookCapture123';
+    const paymentId = 'pay_WebhookCapture123';
+    await db.createPaymentOrderRecord({
+      id: orderId,
+      userId,
+      receipt: `receipt_${orderId.replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    await db.attachProviderOrderToPayment({ id: orderId, userId, providerOrderId });
+
+    const rawBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: { id: paymentId, order_id: providerOrderId } } },
+    });
+    const signature = createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
+      .update(Buffer.from(rawBody))
+      .digest('hex');
+    const realFetch = globalThis.fetch.bind(globalThis);
+    const providerFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({
+        id: paymentId,
+        order_id: providerOrderId,
+        amount: 199900,
+        currency: 'INR',
+        status: 'captured',
+        captured: true,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-razorpay-signature': signature,
+      'x-razorpay-event-id': 'evt-captured-webhook-test',
+    };
+
+    try {
+      const response = await realFetch(`${baseUrl}/api/billing/razorpay/webhook`, {
+        method: 'POST', headers, body: rawBody,
+      });
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.processed).toBe(true);
+      expect(body.alreadyActivated).toBe(false);
+
+      const updatedUser = await db.getUserById(userId);
+      expect(updatedUser?.tier).toBe('pro');
+      expect(updatedUser?.subscriptionStatus).toBe('active');
+
+      const duplicate = await realFetch(`${baseUrl}/api/billing/razorpay/webhook`, {
+        method: 'POST', headers, body: rawBody,
+      });
+      expect(duplicate.status).toBe(200);
+      expect((await duplicate.json()).duplicate).toBe(true);
+      expect(providerFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      providerFetch.mockRestore();
+    }
+  });
+
   it('activates only a matching captured payment once and grants the server-stored plan', async () => {
     const orderId = randomUUID();
     await db.createPaymentOrderRecord({
