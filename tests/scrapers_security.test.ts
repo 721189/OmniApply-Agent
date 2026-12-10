@@ -5,6 +5,7 @@ import {
   scrapeGitHubProfile,
   scrapeLeetCodeProfile,
   scrapeSubstackProfile,
+  extractUsernameFromUrl,
 } from '../server/services/scrapers';
 
 describe('portfolio scraper network boundary', () => {
@@ -122,4 +123,19 @@ describe('profile scrapers do not manufacture candidate evidence', () => {
     expect(result.notableArticles).toEqual(['One real article']);
     expect(result.technicalDepthScore).toBe(0);
   });
+  it('accepts only exact Substack publication hosts and handles', async () => {
+    expect(extractUsernameFromUrl('https://writer.substack.com/feed', 'substack')).toBe('writer');
+    expect(extractUsernameFromUrl('https://substack.com/@writer', 'substack')).toBe('writer');
+    expect(extractUsernameFromUrl('https://writer.substack.com.attacker.example/feed', 'substack')).toBe('');
+    expect(extractUsernameFromUrl('https://attacker.example/writer', 'substack')).toBe('');
+  });
+
+  it('never fetches a user-supplied non-Substack host as an RSS feed', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await scrapeSubstackProfile('https://attacker.example/feed');
+    expect(result.success).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
