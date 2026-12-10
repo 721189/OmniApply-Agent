@@ -323,6 +323,23 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order ON users(subscription_payment_order_id)`,
     ],
   },
+  {
+    version: 7,
+    name: '007_task_owner_isolation',
+    pgUp: `
+      ALTER TABLE agent_tasks ADD COLUMN IF NOT EXISTS user_id VARCHAR(255);
+      UPDATE agent_tasks
+      SET user_id = NULLIF(data_json::jsonb->>'userId', '')
+      WHERE user_id IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_created
+        ON agent_tasks(user_id, created_at DESC);
+    `,
+    sqliteUp: [
+      `ALTER TABLE agent_tasks ADD COLUMN user_id TEXT`,
+      `UPDATE agent_tasks SET user_id = NULLIF(json_extract(data_json, '$.userId'), '') WHERE user_id IS NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_created ON agent_tasks(user_id, created_at DESC)`,
+    ],
+  },
 ];
 
  /**
