@@ -24,7 +24,6 @@ import {
   DoodleUnderline, 
   DoodleSparkle, 
   DoodleCircleBadge,
-  RazorpayBadge 
 } from './DoodleAccents';
 
 const PAID_CHECKOUT_ENABLED = false;
@@ -92,7 +91,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           amount: orderData.amount,
           currency: orderData.currency,
           name: 'OmniApply AI',
-          description: tier === 'executive' ? 'Executive Pass + Doodle 1:1 Advisory' : 'Pro Autonomous Career Agent',
+          description: tier === 'executive' ? 'Executive plan preview' : 'Pro plan preview',
           image: '/icon.png',
           order_id: orderData.orderId,
           prefill: {
@@ -232,11 +231,11 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Checkout disabled</span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
                     <Calendar className="h-3 w-3" />
-                    <span>Doodle 1:1</span>
+                    <span>External Doodle links</span>
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Autonomous career agent powered by real code verification, secure Razorpay checkout & Doodle coaching.
+                  Plan preview for application drafting and external scheduling links. Paid checkout is disabled.
                 </p>
               </div>
             </div>
@@ -297,7 +296,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-indigo-500/20"
               >
                 <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                <span>Open Doodle Scheduler</span>
+                <span>External scheduling options</span>
               </button>
             </div>
 
@@ -504,7 +503,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       onClick={() => setIsDoodleModalOpen(true)}
                       className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[10px] font-bold transition-colors"
                     >
-                      Book on Doodle
+                      Open external link
                     </button>
                   </div>
                 </div>
@@ -515,7 +514,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors flex items-center justify-center gap-2"
                   >
                     <Calendar className="h-3.5 w-3.5" />
-                    <span>Book 1-on-1 Doodle Session</span>
+                    <span>External scheduling options</span>
                   </button>
                 ) : (
                   <button
