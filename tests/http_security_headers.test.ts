@@ -43,6 +43,8 @@ describe('HTTP security headers', () => {
     try {
       const response = await fetch(`${serverUrl}/api/health`);
       expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
+      expect(response.headers.get('content-security-policy-report-only')).toContain("default-src 'self'");
+      expect(response.headers.get('content-security-policy-report-only')).toContain("frame-ancestors 'none'");
     } finally {
       process.env.NODE_ENV = 'test';
     }
