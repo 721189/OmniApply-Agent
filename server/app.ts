@@ -1,6 +1,6 @@
 import express, { Request, Response } from 'express';
 import path from 'path';
-import { randomUUID } from 'crypto';
+import { randomUUID, timingSafeEqual } from 'crypto';
 import { db } from './db';
 import { analyzeCandidateProfiles } from './services/analyzer';
 import { generateApplicationPackage } from './services/appGenerator';
@@ -18,6 +18,12 @@ export async function createApp() {
   await db.initialize();
   const app = express();
   const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const matchesConfiguredSecret = (provided: string | undefined, expected: string | undefined) => {
+    if (!provided || !expected) return false;
+    const suppliedBuffer = Buffer.from(provided);
+    const expectedBuffer = Buffer.from(expected);
+    return suppliedBuffer.length === expectedBuffer.length && timingSafeEqual(suppliedBuffer, expectedBuffer);
+  };
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -1044,6 +1050,9 @@ Guidelines:
 
   // --- Observability & System Metrics Endpoint ---
   app.get('/api/metrics', async (req: Request, res: Response) => {
+    if (!matchesConfiguredSecret(req.get('x-metrics-key'), process.env.METRICS_API_KEY)) {
+      return res.status(404).json({ error: 'Endpoint not found' });
+    }
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
     const tasks = await db.getAllTasks();
@@ -1078,6 +1087,9 @@ Guidelines:
 
   // --- Database Migration Tooling Status Endpoint ---
   app.get('/api/system/migrations', async (req: Request, res: Response) => {
+    if (!matchesConfiguredSecret(req.get('x-system-admin-key'), process.env.SYSTEM_ADMIN_API_KEY)) {
+      return res.status(404).json({ error: 'Endpoint not found' });
+    }
     try {
       const migrations = await db.getAppliedMigrations();
       res.json({
