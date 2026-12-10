@@ -633,10 +633,9 @@ export class SQLiteDatabase {
       }
 
       if (
-        order.status !== 'created' ||
+        !['created', 'expired'].includes(order.status) ||
         Number(order.amount_minor) !== input.amountMinor ||
         order.currency !== input.currency ||
-        new Date(order.expires_at).getTime() <= now.getTime() ||
         !['pro', 'executive'].includes(order.plan_id)
       ) {
         if (pgClient) await pgClient.query('ROLLBACK');
