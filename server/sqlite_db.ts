@@ -1348,7 +1348,8 @@ export class SQLiteDatabase {
 
     return {
       exportedAt: new Date().toISOString(),
-      compliance: 'GDPR / CCPA Candidate Data Export',
+      exportType: 'account-data-export',
+      disclaimer: 'Application-provided account data only; this export is not a legal compliance certification and may not include backups or third-party provider records.',
       user: user ? this.sanitizeUser(user) : null,
       savedPlatformUrls: user?.savedUrls || null,
       aggregatedCandidateProfile: analysis || null,
