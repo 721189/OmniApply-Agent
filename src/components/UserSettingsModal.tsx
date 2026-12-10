@@ -23,7 +23,7 @@ import {
 import { UserAccount } from '../types';
 import { apiFetch, safeJson } from '../utils/apiClient';
 import { DoodleBookingModal } from './DoodleBookingModal';
-import { RazorpayBadge } from './DoodleAccents';
+
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -518,7 +518,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 <p className="font-medium text-slate-300 mb-0.5">Commercial Billing & Security</p>
                 <span>Paid checkout is currently disabled. Plan information is displayed for preview only; this panel cannot initiate a customer charge or subscription change.</span>
               </div>
-              <RazorpayBadge className="shrink-0" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1">Checkout disabled</span>
             </div>
           </div>
         )}
