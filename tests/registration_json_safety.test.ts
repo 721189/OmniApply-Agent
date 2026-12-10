@@ -143,4 +143,53 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
     const data = await res.json();
     expect(data.error).toContain('Endpoint not found');
   });
+  it('never exposes verification codes in production registration or resend responses', async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalResendKey = process.env.RESEND_API_KEY;
+    process.env.NODE_ENV = 'production';
+    delete process.env.RESEND_API_KEY;
+    const email = `production-otp-${Date.now()}@example.com`;
+
+    try {
+      const registerResponse = await fetch(`${serverUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Production OTP User',
+          email,
+          password: 'ValidPassword123!',
+        }),
+      });
+      expect(registerResponse.status).toBe(200);
+      const registered = await registerResponse.json();
+      expect(registered.code).toBeUndefined();
+      expect(registered.message).not.toMatch(/\b\d{6}\b/);
+
+      const resendResponse = await fetch(`${serverUrl}/api/auth/resend-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      expect(resendResponse.status).toBe(200);
+      const resent = await resendResponse.json();
+      expect(resent.code).toBeUndefined();
+      expect(resent.emailDispatched).toBeUndefined();
+      expect(resent.emailProvider).toBeUndefined();
+      expect(resent.message).toBe('If that account exists, a verification code was sent.');
+
+      const unknownResponse = await fetch(`${serverUrl}/api/auth/resend-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'not-registered@example.com' }),
+      });
+      const unknown = await unknownResponse.json();
+      expect(unknown.message).toBe(resent.message);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+      if (originalResendKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = originalResendKey;
+    }
+  });
+
 });
