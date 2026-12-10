@@ -314,6 +314,12 @@ Return a valid JSON object matching this schema strictly:
         topTopics: lcScrape.success ? lcScrape.metrics.topTopics : [],
         globalRankingTopPercent: lcScrape.success ? lcScrape.metrics.globalRankingTopPercent : 'Not available',
       },
+      linkedinHighlights: {
+        headline: 'Not available - LinkedIn profile content is not retrieved by this service',
+        yearsOfExp: 0,
+        keyAchievements: [],
+        industryDomains: [],
+      },
       substackInsights: {
         handle: subScrape.success ? subScrape.handle : '',
         publicationTopics: subScrape.success ? subScrape.publicationTopics : [],
