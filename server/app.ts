@@ -582,7 +582,6 @@ export async function createApp() {
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
       const {
-        candidateAnalysis,
         jobTitle,
         companyName,
         targetPlatform,
@@ -591,7 +590,6 @@ export async function createApp() {
         noticePeriod,
         saveImmediately,
       } = req.body as {
-        candidateAnalysis: any;
         jobTitle: string;
         companyName: string;
         targetPlatform: PlatformType;
@@ -607,23 +605,11 @@ export async function createApp() {
 
       const userId = user.id;
 
-      let candidate = candidateAnalysis;
+      const candidate = await db.getAnalysis(userId);
       if (!candidate) {
-        candidate = await db.getAnalysis(userId);
-      }
-      if (!candidate) {
-        candidate = await analyzeCandidateProfiles(
-          {
-            github: 'https://github.com/developer',
-            linkedin: 'https://linkedin.com/in/engineer',
-            leetcode: 'https://leetcode.com/u/algorithms',
-            substack: 'https://techwriting.substack.com',
-            twitter: 'https://x.com/tech_builder',
-          },
-          user.name || 'Software Engineer'
-        );
-        candidate.userId = userId;
-        await db.saveAnalysis(candidate);
+        return res.status(409).json({
+          error: 'Complete your career profile analysis before generating a job-specific application.',
+        });
       }
 
       const taskId = `task-appgen-${Date.now()}`;
@@ -1134,7 +1120,6 @@ Guidelines:
   app.get('/api/chat/history', async (req: Request, res: Response) => {
     try {
       const user = await getUserFromReq(req);
-      const guestId = parseCookies(req).omniapply_guest_id;
       const targetId = user ? user.id : getOrSetGuestId(req, res);
       const history = await db.getChatHistory(user ? user.id : getOrSetGuestId(req, res));
       res.json({ history, isGuest: !user });
