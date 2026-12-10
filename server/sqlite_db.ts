@@ -44,6 +44,8 @@ function isPostgresConnectionString(url?: string | null): boolean {
   return trimmed.startsWith('postgres://') || trimmed.startsWith('postgresql://');
 }
 
+const requiresPostgres = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+
 const rawDbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const POSTGRES_URL = isPostgresConnectionString(rawDbUrl) ? rawDbUrl!.trim() : null;
 let pgPool: Pool | null = null;
@@ -56,7 +58,7 @@ if (POSTGRES_URL) {
 
     pgPool = new Pool({
       connectionString: POSTGRES_URL,
-      ssl: process.env.NODE_ENV === 'production' || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: false } : false,
+      ssl: requiresPostgres || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: true } : false,
       max: maxConn,
       allowExitOnIdle: true,
       idleTimeoutMillis: 10000,
@@ -69,7 +71,7 @@ if (POSTGRES_URL) {
     });
     console.log(`[Database] Configured external PostgreSQL pool (max: ${maxConn}, allowExitOnIdle: true).`);
   } catch (err) {
-    console.warn('[Database] Failed to configure PostgreSQL pool, falling back to embedded SQLite WASM:', err);
+    console.error('[Database] Failed to configure PostgreSQL pool:', err);
     pgPool = null;
   }
 } else {
@@ -171,7 +173,10 @@ function getWritableDbPath(): string {
     fs.unlinkSync(testFile);
     return path.join(dataDir, 'omniapply.db');
   } catch {
-    // If working directory is read-only (e.g. Vercel Lambda or read-only container), write to /tmp
+    if (requiresPostgres) {
+      throw new Error('Persistent local storage is unavailable; production requires PostgreSQL.');
+    }
+    // Local development fallback only.
     const tmpDir = path.join('/tmp', 'omniapply_data');
     if (!fs.existsSync(tmpDir)) {
       try { fs.mkdirSync(tmpDir, { recursive: true }); } catch {}
@@ -180,7 +185,7 @@ function getWritableDbPath(): string {
   }
 }
 
-const DB_PATH = getWritableDbPath();
+const DB_PATH = (pgPool || requiresPostgres) ? '' : getWritableDbPath();
 let dbInstance: SqlJsDatabase | null = null;
 let dbInitPromise: Promise<any> | null = null;
 
@@ -202,17 +207,23 @@ function convertParamsForPg(sql: string): string {
 }
 
 async function initSchema() {
+  if (requiresPostgres && !pgPool) {
+    throw new Error('Production/serverless startup requires a valid PostgreSQL DATABASE_URL; SQLite fallback is prohibited.');
+  }
+
   if (pgPool) {
     try {
       await runPgMigrations(pgPool);
       console.log('[Database] PostgreSQL schema migrations completed successfully.');
       return;
     } catch (pgErr: any) {
-      console.warn(`[Database] PostgreSQL initialization failed (${pgErr?.message || pgErr}). Falling back to embedded SQLite WASM storage.`);
+      const message = pgErr?.message || String(pgErr);
+      console.error('[Database] PostgreSQL initialization/migration failed; refusing SQLite fallback:', message);
       try {
         await pgPool.end();
       } catch {}
       pgPool = null;
+      throw new Error(`PostgreSQL initialization failed; refusing to start with SQLite fallback: ${message}`);
     }
   }
 
@@ -365,6 +376,10 @@ export class SQLiteDatabase {
 
   public getDatabaseStatus() {
     return getDatabaseStatus();
+  }
+
+  public async initialize(): Promise<void> {
+    await getDb();
   }
 
   public async probeHealth(): Promise<HealthProbeResult> {
