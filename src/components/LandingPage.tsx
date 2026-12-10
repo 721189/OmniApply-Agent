@@ -801,7 +801,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          {/* Bento Card 3: Razorpay & Doodle Integrations */}
+          {/* Bento Card 3: External Services */}
           <div className="p-6 sm:p-8 rounded-3xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between">
             <div>
               <div className="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-6">
@@ -976,7 +976,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {/* Hand-drawn doodle pointer */}
             <div className="absolute -top-10 -right-2 hidden lg:flex items-center gap-1 pointer-events-none">
               <span className="text-[11px] font-bold text-amber-300 rotate-6 font-mono">
-                High Conversion!
+                Planned Pro Tier
               </span>
               <DoodleArrow className="w-8 h-8 text-amber-400 rotate-45" />
             </div>
@@ -1087,7 +1087,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         </div>
 
-        {/* Razorpay Trust Bar */}
+        {/* Billing Status */}
         <div className="mt-8 p-4 rounded-2xl bg-slate-950 border border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-6xl mx-auto text-xs text-slate-400">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
