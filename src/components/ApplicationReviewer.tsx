@@ -83,6 +83,18 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
     }
   }, [currentJob?.id]);
 
+  React.useEffect(() => {
+    if (!currentJob) return;
+    const savedPackage = currentJob.applicationPackage;
+    const hasUnsavedChanges =
+      coverLetterDraft !== (savedPackage.coverLetter || '') ||
+      elevatorPitchDraft !== (savedPackage.elevatorPitch || '') ||
+      tailoredBioDraft !== (savedPackage.tailoredBio || '') ||
+      JSON.stringify(screeningDrafts) !== JSON.stringify(savedPackage.screeningQuestions || []) ||
+      JSON.stringify(platformDrafts) !== JSON.stringify(savedPackage.platformSpecific || {});
+    if (hasUnsavedChanges) setCandidateReviewConfirmed(false);
+  }, [currentJob?.id, currentJob?.applicationPackage, coverLetterDraft, elevatorPitchDraft, tailoredBioDraft, screeningDrafts, platformDrafts]);
+
   if (!currentJob) {
     return (
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-12 text-center shadow-xl space-y-4 max-w-2xl mx-auto">
@@ -104,7 +116,14 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   }
 
   const pkg = currentJob.applicationPackage;
-  const requiresCandidateReview = pkg.candidateReviewRequired !== false && !pkg.reviewConfirmedAt;
+  const hasUnsavedDraftChanges =
+    coverLetterDraft !== (pkg.coverLetter || '') ||
+    elevatorPitchDraft !== (pkg.elevatorPitch || '') ||
+    tailoredBioDraft !== (pkg.tailoredBio || '') ||
+    JSON.stringify(screeningDrafts) !== JSON.stringify(pkg.screeningQuestions || []) ||
+    JSON.stringify(platformDrafts) !== JSON.stringify(pkg.platformSpecific || {});
+  const requiresCandidateReview =
+    (pkg.candidateReviewRequired !== false && !pkg.reviewConfirmedAt) || hasUnsavedDraftChanges;
 
   const handleCopy = (text: string, sectionKey: string) => {
     navigator.clipboard.writeText(text);
@@ -115,6 +134,12 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   const handleSaveDrafts = async () => {
     setSaveStatus('saving');
     try {
+      const hasUnsavedChanges =
+        coverLetterDraft !== (pkg.coverLetter || '') ||
+        elevatorPitchDraft !== (pkg.elevatorPitch || '') ||
+        tailoredBioDraft !== (pkg.tailoredBio || '') ||
+        JSON.stringify(screeningDrafts) !== JSON.stringify(pkg.screeningQuestions || []) ||
+        JSON.stringify(platformDrafts) !== JSON.stringify(pkg.platformSpecific || {});
       const updatedPackage: ApplicationPackage = {
         ...pkg,
         coverLetter: coverLetterDraft,
@@ -123,7 +148,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
         screeningQuestions: screeningDrafts,
         platformSpecific: platformDrafts,
         candidateReviewRequired: requiresCandidateReview && !candidateReviewConfirmed,
-        reviewConfirmedAt: candidateReviewConfirmed ? new Date().toISOString() : pkg.reviewConfirmedAt,
+        reviewConfirmedAt: candidateReviewConfirmed ? new Date().toISOString() : hasUnsavedChanges ? undefined : pkg.reviewConfirmedAt,
       };
 
       const updatedJob: JobApplication = {
