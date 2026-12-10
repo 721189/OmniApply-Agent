@@ -745,12 +745,6 @@ export async function createApp() {
         }
       );
 
-      task.status = 'completed';
-      task.progress = 100;
-      task.completedAt = new Date().toISOString();
-      task.result = applicationPackage;
-      await db.saveTask(task);
-
       const jobId = `job-${randomUUID()}`;
       const jobApplication: JobApplication = {
         id: jobId,
@@ -770,6 +764,12 @@ export async function createApp() {
       if (saveImmediately !== false) {
         await db.saveJob(jobApplication);
       }
+
+      task.status = 'completed';
+      task.progress = 100;
+      task.completedAt = new Date().toISOString();
+      task.result = applicationPackage;
+      await db.saveTask(task);
 
       res.json({
         success: true,
