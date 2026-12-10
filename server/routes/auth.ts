@@ -5,7 +5,7 @@ import { setSessionCookie, clearSessionCookie, getUserFromReq, parseCookies } fr
 
 const router = Router();
 
-const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
 router.post('/login', async (req: Request, res: Response) => {
   try {
