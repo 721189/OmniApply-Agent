@@ -178,4 +178,24 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     expect(firstCookie.split(';')[0]).not.toBe(secondCookie.split(';')[0]);
   });
 
+  it('does not grant authenticated access or login sessions before email verification', async () => {
+    const email = `unverified-${Date.now()}@example.org`;
+    const created = await db.createUser('Unverified User', email, 'StrongPass123!');
+
+    const login = await db.verifyUserCredentials(email, 'StrongPass123!');
+    expect(login.success).toBe(false);
+    expect(login.error).toContain('verify your email');
+
+    const beforeVerification = await fetch(`${serverUrl}/api/tasks`, {
+      headers: { Authorization: `Bearer ${created.token}` },
+    });
+    expect(beforeVerification.status).toBe(401);
+
+    expect((await db.verifyEmail(email, created.code)).success).toBe(true);
+    const afterVerification = await fetch(`${serverUrl}/api/tasks`, {
+      headers: { Authorization: `Bearer ${created.token}` },
+    });
+    expect(afterVerification.status).toBe(200);
+  });
+
 });
