@@ -854,13 +854,16 @@ export class SQLiteDatabase {
     const updated: JobApplication = {
       ...job,
       ...updates,
+      id: job.id,
+      userId: job.userId,
+      createdAt: job.createdAt,
       updatedAt: new Date().toISOString(),
     };
     await this.saveJob(updated);
     return updated;
   }
 
-  async updateJobStatus(jobId: string, status: string, notes?: string): Promise<JobApplication | undefined> {
+  async updateJobStatus(jobId: string, status: JobApplication['status'], notes?: string): Promise<JobApplication | undefined> {
     const job = await this.getJob(jobId);
     if (!job) return undefined;
     job.status = status as any;
