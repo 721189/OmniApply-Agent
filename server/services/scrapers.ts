@@ -328,7 +328,6 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
         detectedSocials,
         fullTextSnippet,
       };
-    }
   } catch (err) {
     console.warn(`[Portfolio Scraper] Could not fetch ${targetUrl}:`, err);
   }
