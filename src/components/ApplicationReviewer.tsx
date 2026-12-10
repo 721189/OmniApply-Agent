@@ -104,6 +104,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   }
 
   const pkg = currentJob.applicationPackage;
+  const requiresCandidateReview = pkg.candidateReviewRequired !== false && !pkg.reviewConfirmedAt;
 
   const handleCopy = (text: string, sectionKey: string) => {
     navigator.clipboard.writeText(text);
@@ -121,7 +122,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
         tailoredBio: tailoredBioDraft,
         screeningQuestions: screeningDrafts,
         platformSpecific: platformDrafts,
-        candidateReviewRequired: pkg.candidateReviewRequired && !candidateReviewConfirmed,
+        candidateReviewRequired: requiresCandidateReview && !candidateReviewConfirmed,
         reviewConfirmedAt: candidateReviewConfirmed ? new Date().toISOString() : pkg.reviewConfirmedAt,
       };
 
@@ -251,7 +252,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
               {currentJob.jobTitle} <span className="text-slate-400 font-normal">at</span> {currentJob.companyName}
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • Candidate verification required before submission
+              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • {requiresCandidateReview ? 'Candidate verification required before submission' : 'Candidate review confirmed'}
             </p>
           </div>
 
@@ -314,9 +315,9 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
 
             {currentJob.status !== 'applied' && (
               <button
-                disabled={Boolean(pkg.candidateReviewRequired && !candidateReviewConfirmed)}
+                disabled={Boolean(requiresCandidateReview && !candidateReviewConfirmed)}
                 onClick={async () => {
-                  if (pkg.candidateReviewRequired) {
+                  if (requiresCandidateReview) {
                     await onUpdateJob({
                       ...currentJob,
                       applicationPackage: {
@@ -343,7 +344,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
           </div>
         </div>
 
-        {pkg.candidateReviewRequired && (
+        {requiresCandidateReview && (
           <div className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4" role="alert">
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
