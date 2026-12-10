@@ -317,7 +317,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   </div>
                   <div className="flex items-baseline gap-1 mb-2">
                     <span className="text-3xl font-extrabold text-white">
-                      {currency === 'INR' ? '₹0' : '$0'}
+                      ₹0
                     </span>
                     <span className="text-xs text-slate-400">/ forever</span>
                   </div>
