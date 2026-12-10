@@ -27,7 +27,7 @@ export interface UserAccount {
 
 export interface AtsScanResult {
   score: number;
-  grade: 'A+' | 'A' | 'B' | 'C' | 'Needs Improvement';
+  grade: 'A+' | 'A' | 'B' | 'C' | 'Needs Improvement' | 'Not Scored';
   candidateName?: string;
   targetRole?: string;
   matchedKeywords: string[];
