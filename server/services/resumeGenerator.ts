@@ -319,90 +319,57 @@ export function generateTailoredResumePackage(
   // Extract candidate's star projects strictly grounded in actual candidate data (GitHub / Portfolio / Verified Evidence)
   const featuredProjects: ResumeProject[] = [];
 
-  // 1. Live/Scraped GitHub Repositories
+  // Build project entries only from retrieved source descriptions and metadata.
   if (candidate.githubMetrics?.featuredRepos && candidate.githubMetrics.featuredRepos.length > 0) {
     candidate.githubMetrics.featuredRepos.forEach((r) => {
+      const bullets: string[] = [];
+      if (r.description) bullets.push(`GitHub repository description: ${r.description}`);
+      if (r.architecturalHighlights) bullets.push(`Retrieved repository metadata: ${r.architecturalHighlights}`);
+      if (r.stars > 0) bullets.push(`GitHub stars at retrieval: ${r.stars}`);
+      if (bullets.length === 0) bullets.push(`Public GitHub repository listed: ${r.repoName}`);
+
       featuredProjects.push({
         title: r.repoName,
-        technologies: `${r.primaryLanguage || 'Software Engineering'}, Architecture, CI/CD`,
-        bullets: [
-          r.description
-            ? `Engineered ${r.repoName}: ${r.description}.`
-            : `Architected and implemented ${r.repoName} focusing on clean modular design and resilient service boundaries.`,
-          r.architecturalHighlights
-            ? `Technical implementation: ${r.architecturalHighlights}.`
-            : `Configured automated testing suites and continuous integration pipelines using ${r.primaryLanguage || 'clean code patterns'}.`,
-          ...(r.stars > 0
-            ? [`Maintained open-source repository with ${r.stars} GitHub stars from developer community.`]
-            : []),
-        ],
-        githubUrl: candidate.githubMetrics?.username ? `https://github.com/${candidate.githubMetrics.username}/${r.repoName}` : undefined,
+        technologies: r.primaryLanguage || '',
+        bullets,
+        githubUrl: candidate.githubMetrics?.username
+          ? `https://github.com/${candidate.githubMetrics.username}/${r.repoName}`
+          : undefined,
       });
     });
   }
 
-  // 2. Portfolio Projects
   if (candidate.portfolioDetails?.projects && candidate.portfolioDetails.projects.length > 0) {
     candidate.portfolioDetails.projects.forEach((p) => {
-      // Avoid duplicate projects if already added via GitHub
       if (!featuredProjects.some((fp) => fp.title.toLowerCase() === p.name.toLowerCase())) {
+        const bullets = p.desc ? [`Portfolio description: ${p.desc}`] : ['Project listed on candidate-provided portfolio.'];
         featuredProjects.push({
           title: p.name,
-          technologies: p.tech || (candidate.portfolioDetails?.detectedSkills?.slice(0, 4).join(', ') || 'Web Technologies'),
-          bullets: [
-            p.desc
-              ? `Developed ${p.name}: ${p.desc}.`
-              : `Designed and built ${p.name} with responsive user interface and clean modular architecture.`,
-            `Focused on component reusability, state management, and reliable deployment workflows.`,
-          ],
+          technologies: p.tech || candidate.portfolioDetails?.detectedSkills?.slice(0, 4).join(', ') || '',
+          bullets,
           liveUrl: candidate.portfolioDetails?.url,
         });
       }
     });
   }
 
-  // 3. Fallback to verifiedEvidence of type 'project' or 'repo' if no featured repos/portfolio objects
-  if (featuredProjects.length === 0 && candidate.verifiedEvidence && candidate.verifiedEvidence.length > 0) {
+  if (featuredProjects.length === 0 && candidate.verifiedEvidence?.length) {
     const evidenceProjects = candidate.verifiedEvidence.filter((e) => e.type === 'project' || e.type === 'repo');
     evidenceProjects.forEach((ev) => {
+      const bullets = ev.proofSnippet ? [`Source evidence: ${ev.proofSnippet}`] : [];
+      bullets.push(`Source: ${ev.source}`);
       featuredProjects.push({
         title: ev.title.replace(/^Portfolio:\s*/i, '').replace(/^GitHub Repo:\s*/i, ''),
-        technologies: 'Engineering Architecture & Implementation',
-        bullets: [
-          ev.proofSnippet ? `Engineered and delivered: ${ev.proofSnippet}.` : `Built application with modular architecture and clean code.`,
-          `Verified against ${ev.source}.`,
-        ],
+        technologies: '',
+        bullets,
         liveUrl: ev.url,
       });
     });
   }
 
-  // Derive professional experience from candidate highlights without fabricating fake companies
-  const candidateKeyAchievements = candidate.linkedinHighlights?.keyAchievements?.length > 0
-    ? candidate.linkedinHighlights.keyAchievements
-    : candidate.keyStrengths?.length > 0
-    ? candidate.keyStrengths
-    : [];
-
-  const experience: ResumeExperience[] = candidateKeyAchievements.length > 0
-    ? [
-        {
-          role: candidate.linkedinHighlights?.headline || candidate.tagline || `${jobTitle} Track`,
-          company: candidate.linkedinHighlights?.industryDomains?.[0]
-            ? `${candidate.linkedinHighlights.industryDomains[0]} Engineering`
-            : 'Software Engineering & Development',
-          location: 'Verified Highlights',
-          duration: candidate.linkedinHighlights?.yearsOfExp
-            ? `${candidate.linkedinHighlights.yearsOfExp}+ Years Experience`
-            : 'Recent Engineering Work',
-          bullets: candidateKeyAchievements.slice(0, 4).map((achievement) => 
-            achievement.startsWith('Architected') || achievement.startsWith('Developed') || achievement.startsWith('Designed') || achievement.startsWith('Engineered') || achievement.startsWith('Built') || achievement.startsWith('Implemented')
-              ? achievement
-              : `Implemented ${achievement.toLowerCase()} with focus on reliability, maintainability, and code quality.`
-          ),
-        },
-      ]
-    : [];
+  // Public repositories and generated strengths do not establish employment history.
+  // Keep employment experience empty until candidate-provided employment records are structured and verified.
+  const experience: ResumeExperience[] = [];
 
   // Candidate technical skills grounded strictly in verified profile signals (strictly empty if not provided)
   const languages = candidate.githubMetrics?.topLanguages?.length > 0 
@@ -434,13 +401,19 @@ export function generateTailoredResumePackage(
     location: undefined,
     links: {
       github: candidate.githubMetrics?.username ? `github.com/${candidate.githubMetrics.username}` : undefined,
-      linkedin: candidate.sourcesAnalyzed?.linkedin ? 'linkedin.com/in/profile' : undefined,
       portfolio: candidate.portfolioDetails?.url ? candidate.portfolioDetails.url.replace(/^https?:\/\//, '') : undefined,
-      leetcode: (candidate.leetcodeMetrics?.totalSolved > 0) ? 'leetcode.com/profile' : undefined,
     },
-    summary: candidate.executiveSummary || (languages.length > 0 
-      ? `Software Engineer with demonstrated expertise in ${languages.slice(0, 3).join(', ')} and application development.` 
-      : (candidate.tagline || '')),
+    summary: (() => {
+      const observedSignals = [...new Set([
+        ...languages,
+        ...frameworks,
+        ...developerTools,
+        ...librariesOrDatabases,
+      ])].slice(0, 12);
+      return observedSignals.length > 0
+        ? `Retrieved public profile signals include: ${observedSignals.join(', ')}. These are observed technologies, not a claim of employment history or independently assessed proficiency.`
+        : '';
+    })(),
     education: [], // Strict anti-fabrication: Never invent degrees or universities if not verified
     skills: {
       languages,
