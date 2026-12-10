@@ -365,8 +365,8 @@ export async function createApp() {
       if (!email || typeof email !== 'string' || !email.includes('@')) {
         return res.status(400).json({ error: 'Valid email is required' });
       }
-      if (!password || typeof password !== 'string' || password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+      if (!password || typeof password !== 'string' || password.length < 12 || password.length > 128) {
+        return res.status(400).json({ error: 'Password must be between 12 and 128 characters long' });
       }
 
       const existing = await db.getUserByEmail(email);
@@ -504,8 +504,8 @@ export async function createApp() {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { newPassword } = req.body || {};
-      if (!newPassword || newPassword.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters' });
+      if (!newPassword || newPassword.length < 12 || newPassword.length > 128) {
+        return res.status(400).json({ error: 'Password must be between 12 and 128 characters' });
       }
       await db.changePassword(user.id, newPassword);
       return res.json({ success: true, message: 'Password updated successfully' });
