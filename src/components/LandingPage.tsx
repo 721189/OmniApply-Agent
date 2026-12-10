@@ -74,33 +74,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const sandboxRoles = [
     {
-      title: 'Senior Distributed Systems Engineer',
-      company: 'Stripe',
+      title: 'Backend Systems Engineer (Example Role)',
+      company: 'Example Fintech',
       platform: 'linkedin' as PlatformType,
-      atsScore: 98,
+      atsScore: 0,
       keySkills: ['Rust / Go', 'Raft Consensus', 'Distributed Tracing', 'P99 Latency Tuning'],
-      repoCitation: 'alexchen-dev/distributed-kv (PR #42: Log Compaction & Snapshotting)',
-      sampleHook: 'Architected distributed key-value storage engine in Rust with Raft consensus; reduced P99 write replication latency by 42% under 100k QPS simulation.',
-      fullDescription: `Stripe's Infrastructure engineering team is seeking a Senior Distributed Systems Engineer to scale core ledger consensus, reduce latency on high-throughput financial transactions, and maintain 99.999% availability under multi-region failover.`,
+      repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
+      sampleHook: '[CANDIDATE INPUT REQUIRED: add a real project, your personal contribution, and a measured result.]',
+      fullDescription: `Stripe's Infrastructure engineering team is seeking a Example Backend Engineer role to scale core ledger consensus, reduce latency on high-throughput financial transactions, and maintain 99.999% availability under multi-region failover.`,
     },
     {
-      title: 'Staff AI / Full-Stack Engineer',
-      company: 'Vercel / Next.js',
+      title: 'AI Application Engineer (Example Role)',
+      company: 'Example Developer Tools',
       platform: 'wellfound' as PlatformType,
-      atsScore: 96,
+      atsScore: 0,
       keySkills: ['TypeScript / Next.js', 'LLM Agents & Tool Use', 'Streaming Edge Runtimes', 'PostgreSQL'],
-      repoCitation: 'alexchen-dev/agent-orchestrator (Commit #8a41c: Zero-copy SSE Streaming)',
-      sampleHook: 'Spearheaded AI workflow orchestrator integrating multi-modal Gemini models with sub-80ms streaming response times over Vercel Edge functions.',
+      repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
+      sampleHook: '[CANDIDATE INPUT REQUIRED: describe a real AI project and your personal contribution.]',
       fullDescription: `Vercel is looking for an exceptional Staff AI Engineer to drive edge agent primitives, real-time code streaming compilers, and production AI developer infrastructure.`,
     },
     {
-      title: 'Senior Site Reliability & Platform Engineer',
-      company: 'Razorpay',
+      title: 'Platform Reliability Engineer (Example Role)',
+      company: 'Example Payments Platform',
       platform: 'linkedin' as PlatformType,
-      atsScore: 97,
+      atsScore: 0,
       keySkills: ['Kubernetes / EKS', 'Zero-Downtime Migration', 'Terraform', 'Kafka & UPI Pipelines'],
-      repoCitation: 'alexchen-dev/k8s-mesh-operator (Terraform / Helm Production Pipeline)',
-      sampleHook: 'Orchestrated zero-downtime multi-cluster Kubernetes migration processing 14,000 requests/sec with automated canary rollbacks and eBPF network observability.',
+      repoCitation: '[Candidate source evidence appears here only after successful retrieval]',
+      sampleHook: '[CANDIDATE INPUT REQUIRED: add a real reliability example and measured result.]',
       fullDescription: `Razorpay platform engineering powers millions of digital payments daily. Looking for an SRE to build resilient, fault-tolerant infrastructure handling peak festive traffic with 99.999% uptime.`,
     },
   ];
@@ -306,7 +306,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             className="w-full sm:w-auto py-3.5 px-6 rounded-2xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Award className="h-4 w-4 text-emerald-400" />
-            <span>Instant ATS Match Scorecard</span>
+            <span>Resume-to-Job Keyword Review</span>
           </button>
 
           <button
@@ -314,7 +314,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             className="w-full sm:w-auto py-3.5 px-6 rounded-2xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-800 text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Calendar className="h-4 w-4 text-indigo-400" />
-            <span>Book 1:1 on Doodle</span>
+            <span>External Scheduling Options</span>
           </button>
         </div>
 
@@ -322,11 +322,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs text-slate-400 font-medium pt-2">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Grounded in Real GitHub Repositories</span>
+            <span>Uses retrieved source data when available</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Standard ATS-Friendly Formatting</span>
+            <span>Single-column draft format; not ATS-certified</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -334,7 +334,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Doodle Calendar Synchronization</span>
+            <span>External scheduling links only when configured</span>
           </div>
         </div>
 
@@ -415,9 +415,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {activePipelineTab === 'ingest' && (
               <div className="space-y-4">
                 <div className="text-slate-500 flex items-center justify-between">
-                  <span>// Step 1: Autonomous AST Parsing & Repository Provenance</span>
+                  <span>// Step 1: Candidate-provided and retrieved source data</span>
                   <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                    AST Synced (5 repositories)
+                    Illustrative preview only
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -425,15 +425,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="flex items-center justify-between text-indigo-300 font-bold">
                       <span className="flex items-center gap-1.5">
                         <GitBranch className="h-4 w-4 text-indigo-400" />
-                        <span>alexchen-dev/distributed-kv</span>
+                        <span>Example repository (demo only)</span>
                       </span>
-                      <span className="text-[10px] text-slate-400 font-normal">Rust • 42 Commits</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Repository metadata not loaded</span>
                     </div>
                     <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                      Extracted architectural contribution: Implemented write-ahead logging (WAL) & snapshotting with Raft consensus protocol.
+                      Example repository description appears here only when successfully retrieved.
                     </p>
                     <div className="text-[10px] text-emerald-400 font-mono bg-slate-950 p-2 rounded-lg border border-slate-800/80">
-                      ✓ Benchmark verified: Reduced tail P99 write latency by 42%
+                      No performance benchmark is inferred from repository metadata.
                     </div>
                   </div>
 
@@ -441,15 +441,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className="flex items-center justify-between text-purple-300 font-bold">
                       <span className="flex items-center gap-1.5">
                         <Code2 className="h-4 w-4 text-purple-400" />
-                        <span>LeetCode Competitive Profile</span>
+                        <span>Supported public profile source</span>
                       </span>
-                      <span className="text-[10px] text-slate-400 font-normal">Rating 2,140 (Top 1.8%)</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Not retrieved in this preview</span>
                     </div>
                     <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-                      Parsed 480+ solved problems: Graphs (Dijkstra, Tarjan SCC), Dynamic Programming, and Concurrency sync primitives.
+                      Only fields returned by a successful source retrieval are displayed in a candidate dossier.
                     </p>
                     <div className="text-[10px] text-purple-300 font-mono bg-slate-950 p-2 rounded-lg border border-slate-800/80">
-                      ✓ Algorithmic pattern detection: Graph traversal, DP, and concurrency patterns identified
+                      No candidate profile data is loaded in this illustrative preview.
                     </div>
                   </div>
                 </div>
@@ -459,9 +459,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {activePipelineTab === 'ats' && (
               <div className="space-y-4">
                 <div className="text-slate-500 flex items-center justify-between">
-                  <span>// Step 2: Algorithmic Parser & Keyword Analysis</span>
+                  <span>// Step 2: Resume-to-job keyword review</span>
                   <span className="text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-                    Target ATS Format: Single-Column Standard
+                    No ATS parser simulation
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3 font-sans">
@@ -471,29 +471,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <h4 className="text-sm font-bold text-white">Senior Distributed Systems Engineer</h4>
                     </div>
                     <div className="text-right">
-                      <span className="text-2xl font-black text-emerald-400 font-mono">98.4%</span>
-                      <span className="block text-[10px] text-emerald-400/80">Sample Match Score</span>
+                      <span className="text-2xl font-black text-emerald-400 font-mono">Not scored</span>
+                      <span className="block text-[10px] text-emerald-400/80">No validated ATS benchmark</span>
                     </div>
                   </div>
                   <div className="w-full bg-slate-950 h-2.5 rounded-full overflow-hidden border border-slate-800">
-                    <div className="bg-gradient-to-r from-emerald-500 to-indigo-500 h-full w-[98.4%]" />
+                    <div className="bg-slate-700 h-full w-0" />
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11px]">
                     <div className="p-2 rounded bg-slate-950 border border-slate-800">
                       <span className="text-slate-500 block text-[10px]">Hard Keywords</span>
-                      <span className="text-emerald-300 font-semibold">14/14 Matched</span>
+                      <span className="text-emerald-300 font-semibold">Exact matches only</span>
                     </div>
                     <div className="p-2 rounded bg-slate-950 border border-slate-800">
                       <span className="text-slate-500 block text-[10px]">Quant Metrics</span>
-                      <span className="text-emerald-300 font-semibold">Highlighted</span>
+                      <span className="text-emerald-300 font-semibold">Candidate-confirmed only</span>
                     </div>
                     <div className="p-2 rounded bg-slate-950 border border-slate-800">
                       <span className="text-slate-500 block text-[10px]">Parse Safety</span>
-                      <span className="text-emerald-300 font-semibold">No Complex Tables</span>
+                      <span className="text-emerald-300 font-semibold">Layout not assessed</span>
                     </div>
                     <div className="p-2 rounded bg-slate-950 border border-slate-800">
                       <span className="text-slate-500 block text-[10px]">Format Grade</span>
-                      <span className="text-emerald-300 font-semibold">Single-Column Clean</span>
+                      <span className="text-emerald-300 font-semibold">Not certified</span>
                     </div>
                   </div>
                 </div>
@@ -503,31 +503,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {activePipelineTab === 'dossier' && (
               <div className="space-y-4">
                 <div className="text-slate-500 flex items-center justify-between">
-                  <span>// Step 3: Multi-Platform Autonomous Dossier Assembly</span>
+                  <span>// Step 3: Application draft preparation</span>
                   <span className="text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-                    4 Formats Ready
+                    Candidate review required
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3 font-sans">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <span className="text-xs font-bold text-white flex items-center gap-1.5">
                       <FileText className="h-4 w-4 text-indigo-400" />
-                      <span>Grounded STAR Resume Bullet</span>
+                      <span>Candidate-confirmed example</span>
                     </span>
                     <span className="text-[10px] text-slate-400">ATS Standard Format</span>
                   </div>
                   <p className="text-xs text-slate-200 leading-relaxed bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-                    "Designed and deployed a fault-tolerant distributed key-value store using Raft consensus (Rust), authoring log compaction protocols that reduced tail write latency by 42% across 12-node clusters under 100k requests/sec."
+                    [CANDIDATE INPUT REQUIRED: add a real project, your personal contribution, and a measured result.]
                   </p>
                   <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
                     <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                      Wellfound Pitch Included
+                      Cover letter draft
                     </span>
                     <span className="px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                      Recruiter Cold Sequence Ready
+                      Follow-up templates
                     </span>
                     <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                      Single-Page PDF Ready
+                      Resume draft
                     </span>
                   </div>
                 </div>
@@ -537,9 +537,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {activePipelineTab === 'doodle' && (
               <div className="space-y-4">
                 <div className="text-slate-500 flex items-center justify-between">
-                  <span>// Step 4: Executive Coaching & Doodle 1:1 Booking</span>
+                  <span>// Step 4: External scheduling options</span>
                   <span className="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                    Doodle Calendar Sync
+                    External provider
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3 font-sans">
@@ -547,22 +547,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div>
                       <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
                         <DoodleCrown className="w-5 h-5 text-amber-400" />
-                        <span>1-on-1 Offer Strategy & Technical Mock via Doodle</span>
+                        <span>Optional external scheduling page</span>
                       </h4>
                       <p className="text-xs text-slate-300 mt-1">
-                        Executive Pass candidates can book direct calendar slots with senior engineering leaders. We formulate multi-offer leverage tactics and live system design simulations.
+                        If a booking URL is configured, you can open it. OmniApply does not provide advisory services, book sessions, or synchronize calendars.
                       </p>
                     </div>
                     <button
                       onClick={onOpenDoodle}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shrink-0"
                     >
-                      Book Session
+                      Open scheduling options
                     </button>
                   </div>
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
                     <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                    <span>Includes Doodle Group Availability Poll generator for scheduling directly with recruiter panels.</span>
+                    <span>Create an external Doodle poll; availability and confirmations are managed outside OmniApply.</span>
                   </div>
                 </div>
               </div>
@@ -571,7 +571,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {/* Terminal Footer CTA */}
             <div className="pt-4 mt-2 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-400 font-sans">
               <span className="text-xs">
-                Inspect candidate analysis, execute autonomous applications, and manage saved pipelines inside the app.
+                Inspect candidate analysis, prepare application drafts, and manage saved records. OmniApply does not submit applications automatically.
               </span>
               <button
                 onClick={onLaunchApp}
@@ -610,8 +610,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pt-10 mt-10 border-t border-slate-900 text-center">
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-white font-mono">5 Profiles</div>
-              <p className="text-xs text-slate-400 mt-1">GitHub, LeetCode, LinkedIn, Substack, X</p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-white font-mono">4 Supported Sources</div>
+              <p className="text-xs text-slate-400 mt-1">GitHub, LeetCode, Substack, portfolio</p>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">Source-aware</div>
@@ -634,13 +634,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="text-center max-w-3xl mx-auto mb-14">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-bold mb-3 border border-indigo-500/20">
             <Play className="h-3 w-3" />
-            <span>Interactive Live Teaser</span>
+            <span>Illustrative product preview</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
             See How OmniApply Tailors For Your Target Role
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-4 leading-relaxed">
-            Select an engineering role archetype below to see real-time AST code extraction, ATS match score, and synthesized recruiter talking points.
+            Select an example role to preview the application-drafting workflow. This preview contains no live candidate data, source retrieval, ATS score, or company affiliation.
           </p>
         </div>
 
@@ -661,7 +661,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {role.company}
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300">
-                  {role.atsScore}% Match
+                  Not scored
                 </span>
               </div>
               <h3 className="text-xs font-bold text-white line-clamp-1">
@@ -689,9 +689,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex items-center gap-3">
                   <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center">
                     <div className="text-2xl font-black text-emerald-400 font-mono leading-none">
-                      {currentRole.atsScore}%
+                      Not scored
                     </div>
-                    <span className="text-[10px] text-emerald-300/80 font-bold uppercase tracking-wider">ATS Score</span>
+                    <span className="text-[10px] text-emerald-300/80 font-bold uppercase tracking-wider">ATS result</span>
                   </div>
                   <button
                     onClick={() => handleLaunchRoleInStudio(selectedSandboxRole)}
