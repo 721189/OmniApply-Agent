@@ -508,7 +508,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
                 >
                   <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                  <span>Doodle 1:1 Booking</span>
+                  <span>External Scheduling Options</span>
                 </button>
               </div>
             </div>
