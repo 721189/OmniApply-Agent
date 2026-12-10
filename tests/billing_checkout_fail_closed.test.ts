@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createApp } from '../server/app';
@@ -121,6 +121,77 @@ describe('Paid checkout fail-closed contract', () => {
     expect(updatedUser?.tier).toBe('pro');
     expect(updatedUser?.subscriptionStatus).toBe('active');
     expect(new Date(updatedUser?.subscriptionExpiresAt || 0).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('verifies provider-captured status before atomically activating the stored subscription', async () => {
+    const orderId = randomUUID();
+    const providerOrderId = 'order_VerifyTest123';
+    const paymentId = 'pay_VerifyTest123';
+    await db.createPaymentOrderRecord({
+      id: orderId,
+      userId,
+      receipt: `receipt_${orderId.replace(/-/g, '')}`,
+      planId: 'executive',
+      billingCycle: 'quarterly',
+      amountMinor: 599900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    await db.attachProviderOrderToPayment({ id: orderId, userId, providerOrderId });
+
+    const signature = createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${providerOrderId}|${paymentId}`)
+      .digest('hex');
+    const realFetch = globalThis.fetch.bind(globalThis);
+    const providerFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        id: paymentId,
+        order_id: providerOrderId,
+        amount: 599900,
+        currency: 'INR',
+        status: 'captured',
+        captured: true,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    try {
+      const response = await realFetch(`${baseUrl}/api/billing/razorpay/verify-payment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          razorpay_order_id: providerOrderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: signature,
+          tier: 'pro',
+        }),
+      });
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.success).toBe(true);
+      expect(body.user.tier).toBe('executive');
+      expect(body.user.subscriptionStatus).toBe('active');
+      expect(providerFetch).toHaveBeenCalledTimes(1);
+
+      const duplicate = await realFetch(`${baseUrl}/api/billing/razorpay/verify-payment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          razorpay_order_id: providerOrderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: signature,
+        }),
+      });
+      expect(duplicate.status).toBe(200);
+      expect((await duplicate.json()).alreadyActivated).toBe(true);
+    } finally {
+      providerFetch.mockRestore();
+    }
   });
 
   it('requires an authenticated account before checkout', async () => {
