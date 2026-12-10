@@ -562,6 +562,48 @@ export class SQLiteDatabase {
     return result.changes === 1;
   }
 
+  async getPaymentOrderByProviderOrderId(providerOrderId: string): Promise<{
+    id: string; user_id: string; provider_order_id: string; plan_id: 'pro' | 'executive';
+    billing_cycle: 'monthly' | 'quarterly'; amount_minor: number; currency: 'INR' | 'USD';
+    status: string; expires_at: string;
+  } | undefined> {
+    return getSql(
+      `SELECT id, user_id, provider_order_id, plan_id, billing_cycle, amount_minor, currency, status, expires_at
+       FROM payment_orders WHERE provider_order_id = ? LIMIT 1`,
+      [providerOrderId]
+    );
+  }
+
+  async getPaymentWebhookEventStatus(providerEventId: string): Promise<string | undefined> {
+    const row = await getSql<{ processing_status: string }>(
+      'SELECT processing_status FROM payment_webhook_events WHERE provider_event_id = ?',
+      [providerEventId]
+    );
+    return row?.processing_status;
+  }
+
+  async setPaymentWebhookEventStatus(
+    providerEventId: string,
+    status: 'processed' | 'ignored' | 'failed',
+    failureCode?: string
+  ): Promise<void> {
+    await runSql(
+      `UPDATE payment_webhook_events
+       SET processing_status = ?, processed_at = ?, failure_code = ?
+       WHERE provider_event_id = ?`,
+      [status, status === 'processed' || status === 'ignored' ? new Date().toISOString() : null,
+        failureCode || null, providerEventId]
+    );
+  }
+
+  async markPaymentOrderFailedByProviderOrderId(providerOrderId: string): Promise<void> {
+    await runSql(
+      `UPDATE payment_orders SET status = 'failed', updated_at = ?
+       WHERE provider_order_id = ? AND status IN ('creating', 'created', 'authorized')`,
+      [new Date().toISOString(), providerOrderId]
+    );
+  }
+
   async recordPaymentWebhookEvent(input: {
     id: string; providerEventId: string; eventType: string;
     providerOrderId?: string; payloadSha256: string;
