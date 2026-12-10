@@ -79,4 +79,12 @@ The inspected request logging is console-based and does not demonstrate centrali
 
 ## Release decision
 
-The rate-limit, cookie-parser, task-failure-state, candidate-evidence, and request-input remediations passed exact-head GitHub Actions run `48612045122` on `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
+The rate-limit, cookie-parser, task-failure-state, candidate-evidence, request-input, and product-disclosure remediations passed exact-head GitHub Actions run `48617846681` on `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
+
+
+### RT-008 — main branch is not protected
+
+**Severity:** High  
+**Status:** Open.
+
+GitHub currently reports the `main` branch as unprotected, with no required status checks configured. Organisational release requires branch protection or a repository ruleset that enforces pull requests, required CI checks, and restrictions on force pushes and direct writes. This setting has not been changed in this tranche.
