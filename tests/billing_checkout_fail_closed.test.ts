@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
+import { createHmac } from 'node:crypto';
 import { createApp } from '../server/app';
 import { db } from '../server/sqlite_db';
 
@@ -12,6 +13,7 @@ describe('Paid checkout fail-closed contract', () => {
     process.env.NODE_ENV = 'test';
     process.env.RAZORPAY_KEY_ID = 'rzp_test_configured_key';
     process.env.RAZORPAY_KEY_SECRET = 'configured_test_secret';
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'configured_webhook_test_secret';
 
     const app = await createApp();
     server = app.listen(0);
@@ -32,6 +34,38 @@ describe('Paid checkout fail-closed contract', () => {
     });
     delete process.env.RAZORPAY_KEY_ID;
     delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+  });
+
+  it('durably deduplicates valid signed webhook events without activating access', async () => {
+    const rawBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: { order_id: 'order_unmatched_test' } } },
+    });
+    const signature = createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
+      .update(Buffer.from(rawBody))
+      .digest('hex');
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-razorpay-signature': signature,
+      'x-razorpay-event-id': 'evt-billing-idempotency-test',
+    };
+
+    const first = await fetch(`${baseUrl}/api/billing/razorpay/webhook`, {
+      method: 'POST', headers, body: rawBody,
+    });
+    expect(first.status).toBe(202);
+    const firstBody = await first.json();
+    expect(firstBody.accepted).toBe(true);
+    expect(firstBody.processed).toBe(false);
+
+    const duplicate = await fetch(`${baseUrl}/api/billing/razorpay/webhook`, {
+      method: 'POST', headers, body: rawBody,
+    });
+    expect(duplicate.status).toBe(200);
+    const duplicateBody = await duplicate.json();
+    expect(duplicateBody.duplicate).toBe(true);
+    expect(duplicateBody.processed).toBe(false);
   });
 
   it('requires an authenticated account before checkout', async () => {
