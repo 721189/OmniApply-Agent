@@ -3,7 +3,6 @@ import { db } from '../db';
 import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
-  createRazorpayOrder, 
   getDoodleLinks,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
@@ -134,70 +133,22 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
 
 /**
  * Create Razorpay Order
+ *
+ * Paid checkout is deliberately disabled until orders are persisted with an
+ * immutable owner/plan/amount record and provider reconciliation is available.
+ * Creating provider-side orders without that record can charge a customer
+ * without a reliable way to grant or reconcile the entitlement.
  */
 billingRouter.post('/razorpay/create-order', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Authentication required to create a paid order' });
-    }
-    if (!getRazorpayConfig().isConfigured) {
-      return res.status(503).json({ error: 'Paid checkout is unavailable until live Razorpay credentials are configured.' });
-    }
-    const { tier, cycle = 'monthly', currency = 'INR' } = req.body;
-
-    if (!tier || (tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier. Choose "pro" or "executive".' });
-    }
-
-    // Calculate amount in minor unit (paise for INR, cents for USD)
-    let amountInMinor = 199900; // Default ₹1,999 in paise
-
-    if (currency === 'USD') {
-      if (tier === 'pro') {
-        amountInMinor = cycle === 'quarterly' ? 5900 : 2400; // $59 or $24
-      } else {
-        amountInMinor = 7200; // $72
-      }
-    } else {
-      // INR
-      if (tier === 'pro') {
-        amountInMinor = cycle === 'quarterly' ? 499900 : 199900; // ₹4,999 or ₹1,999
-      } else {
-        amountInMinor = 599900; // ₹5,999 in paise
-      }
-    }
-
-    const receipt = `rcpt_${tier}_${Date.now()}`;
-    const notes = {
-      tier,
-      cycle,
-      userId: user?.id || 'guest',
-      userEmail: user?.email || req.body.email || 'candidate@omniapply.ai',
-    };
-
-    const order = await createRazorpayOrder({
-      amount: amountInMinor,
-      currency,
-      receipt,
-      notes,
-    });
-
-    res.json({
-      success: true,
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: order.keyId,
-      sandbox: order.sandbox,
-      tier,
-      cycle,
-      doodleUrl: getRazorpayConfig().doodleBookingUrl,
-    });
-  } catch (err: any) {
-    console.error('[Razorpay Create Order Error]:', err);
-    res.status(500).json({ error: err.message || 'Failed to create Razorpay order' });
+  const user = await getUserFromReq(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required to create a paid order' });
   }
+
+  return res.status(503).json({
+    error: 'Paid checkout is temporarily unavailable. No payment has been initiated.',
+    code: 'PAID_CHECKOUT_DISABLED',
+  });
 });
 
 /**
