@@ -33,7 +33,6 @@ import {
   DoodleCrown, 
   DoodleUnderline, 
   DoodleSparkle, 
-  RazorpayBadge 
 } from './DoodleAccents';
 
 interface LandingPageProps {
@@ -124,12 +123,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       a: 'OmniApply helps turn your experience into focused application materials. Where connected sources are available, it can use repository and profile signals to add context. Review the evidence, correct details, and keep control of what you submit.',
     },
     {
-      q: 'How does the Razorpay checkout integration work?',
+      q: 'Can I purchase a paid plan right now?',
       a: 'Paid checkout is not available yet. We are completing payment reconciliation, subscription renewals, refunds, and operational safeguards before accepting payments. You can explore the plans, but no charge can be initiated at this stage.',
     },
     {
-      q: 'What is the Doodle 1:1 Executive Advisory session?',
-      a: 'Executive Pass members get direct calendar booking via Doodle with senior engineering leaders and advisory partners. We conduct high-fidelity mock technical screens, deconstruct live multi-offer compensation packages, calculate equity upside, and formulate counter-offer leverage scripts.',
+      q: 'Does OmniApply provide Doodle advisory sessions or calendar synchronization?',
+      a: 'No advisory provider or mock-interview service is included or confirmed. The app can open a configured external Doodle page or a generic poll-creation page; OmniApply does not read calendars or confirm sessions.',
     },
     {
       q: 'Is my private code and repository data kept confidential?',
@@ -207,20 +206,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Agent Architecture
               </a>
               <a href="#sandbox" className="hover:text-white transition-colors">
-                Live Interactive Sandbox
+                Illustrative Product Preview
               </a>
               <a href="#benchmarks" className="hover:text-white transition-colors">
                 ATS Deconstruction
               </a>
               <a href="#pricing" className="hover:text-white transition-colors">
-                Pricing (Razorpay)
+                Pricing Preview
               </a>
               <button 
                 onClick={onOpenDoodle}
                 className="hover:text-indigo-300 transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                <span>Doodle 1:1</span>
+                <span>External Scheduling</span>
               </button>
             </nav>
 
@@ -273,7 +272,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Trust Pill */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-semibold mb-8 shadow-inner shadow-indigo-500/10">
           <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span>Autonomous Career Assistant</span>
+          <span>AI Career Workspace</span>
           <span className="w-1 h-1 rounded-full bg-slate-600" />
           <span className="text-slate-400">Grounded in Real Repositories & Experience</span>
         </div>
@@ -405,7 +404,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }`}
               >
                 <Calendar className="h-3 w-3" />
-                <span>4. Doodle Mocks</span>
+                <span>4. External Scheduling</span>
               </button>
             </div>
           </div>
@@ -761,10 +760,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="benchmarks" className="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-900">
         <div className="text-center max-w-3xl mx-auto mb-16">
           <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-            Architected for Maximum Technical Conviction
+            Source-aware Career Application Drafting
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-4 leading-relaxed">
-            Eliminate generic hallucinations. OmniApply proves your engineering capabilities through AST static analysis, ATS reverse-engineering, and commercial payment security.
+            OmniApply retrieves supported public profile signals and helps prepare application drafts. Structured fields are source-derived where possible; AI-generated narrative requires candidate review.
           </p>
         </div>
 
@@ -776,13 +775,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-12 w-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-6">
                 <GitBranch className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">AST Repository Grounding</h3>
+              <h3 className="text-lg font-bold text-white mb-2">Supported Profile Evidence</h3>
               <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                We inspect your actual commit history, pull request descriptions, and architectural benchmarks. Every bullet in your resume links to verifiable code evidence.
+                We retrieve supported public profile metadata and project descriptions when available. This is not a full code review, contribution audit, or performance benchmark.
               </p>
             </div>
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-indigo-300 font-mono">
-              ✓ Zero hallucinated frameworks or fake statistics
+              Structured source fields are source-derived; narrative requires review
             </div>
           </div>
 
@@ -792,13 +791,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-12 w-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-6">
                 <Award className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Enterprise ATS Deconstruction</h3>
+              <h3 className="text-lg font-bold text-white mb-2">Resume-to-Job Keyword Review</h3>
               <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                Tested continuously against parser engines used by Greenhouse, Lever, Workday, and Taleo. We identify semantic keyword mismatches and layout risks before you submit.
+                Compares exact terms in supplied resume text and job description. It does not simulate employer-specific parsers or certify ATS compatibility.
               </p>
             </div>
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-emerald-300 font-mono">
-              ✓ Formatted for standard ATS readability & keyword density
+              Single-column draft; compatibility varies by employer
             </div>
           </div>
 
@@ -808,14 +807,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-6">
                 <Calendar className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Advisory & session scheduling</h3>
+              <h3 className="text-lg font-bold text-white mb-2">External scheduling links</h3>
               <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                Explore advisory-session scheduling and booking details. Paid checkout is not enabled while payment and subscription safeguards are being completed.
+                Open a configured external scheduling page if one is supplied. No advisory service, booking entitlement, or calendar synchronization is included.
               </p>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
-              <span className="text-purple-300 font-mono">Session scheduling</span>
-              <RazorpayBadge />
+              <span className="text-purple-300 font-mono">External link only</span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Checkout disabled</span>
             </div>
           </div>
 
@@ -830,7 +829,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             How OmniApply Actually Works
           </h2>
           <p className="text-sm text-slate-400 mt-4 leading-relaxed">
-            No fabricated metrics or hallucinated skills. A deterministic pipeline that turns your genuine engineering output into high-impact applications.
+            Structured source fields are derived from successfully retrieved evidence. AI-generated application text is a draft and must be reviewed and corrected by the candidate.
           </p>
         </div>
 
@@ -842,11 +841,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <h3 className="text-base font-bold text-white mb-2">Ingest Public Technical Footprint</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Connect your public GitHub repos, LeetCode profile, or LinkedIn summary. The engine identifies your verified programming languages, architectural patterns, and algorithmic breadth directly from source.
+                Provide supported GitHub, LeetCode, Substack, portfolio URLs, or resume/background text. LinkedIn and X/Twitter profile content is not currently retrieved. Only successful retrievals contribute structured source signals.
               </p>
             </div>
             <div className="pt-4 mt-6 border-t border-slate-800/80 text-[11px] text-indigo-300 font-mono">
-              ✓ Direct Git repository AST analysis
+              ✓ Supported public profile metadata retrieval
             </div>
           </div>
 
@@ -857,11 +856,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <h3 className="text-base font-bold text-white mb-2">Analyze Real Job Specifications</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Paste any job posting from Wellfound, LinkedIn, or company career portals. The scanner parses hard technical requirements, tooling prerequisites, and soft criteria to identify keyword overlap and missing areas.
+                Paste any job posting from Wellfound, LinkedIn, or company career portals. The keyword review compares exact terms selected from the job description with the supplied resume text. It is not an ATS parser simulation or hiring prediction.
               </p>
             </div>
             <div className="pt-4 mt-6 border-t border-slate-800/80 text-[11px] text-emerald-300 font-mono">
-              ✓ Keyword density & gap diagnostics
+              ✓ Exact keyword overlap and missing-term review
             </div>
           </div>
 
@@ -870,13 +869,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 font-bold text-sm mb-4">
                 03
               </div>
-              <h3 className="text-base font-bold text-white mb-2">Synthesize Verified Dossiers</h3>
+              <h3 className="text-base font-bold text-white mb-2">Prepare Application Drafts</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Generates tailored cover letters, Wellfound startup notes, and concise STAR resume bullets that specifically cite your authentic repositories and real technical achievements—so you can defend every claim in an interview.
+                Generates editable cover letters, recruiter notes, and resume drafts. Missing experience, achievements, metrics, and motivation are marked for candidate input; review every factual claim before sending.
               </p>
             </div>
             <div className="pt-4 mt-6 border-t border-slate-800/80 text-[11px] text-purple-300 font-mono">
-              ✓ Honest citations you can defend live
+              ✓ Candidate review required before submission
             </div>
           </div>
         </div>
@@ -886,7 +885,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="pricing" className="py-20 sm:py-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-900">
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 mb-3">
-            <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Commercial Plans</span>
+            <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Planned Pricing</span>
             <RazorpayBadge />
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
@@ -950,7 +949,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>Instant ATS Match Scan & Score</span>
+                  <span>Resume-to-job keyword review (not an ATS score)</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
@@ -1054,7 +1053,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="text-xs text-slate-400">/ quarter</span>
               </div>
               <p className="text-xs text-slate-400 mb-6 leading-relaxed">
-                Senior negotiation, game theory & 1-on-1 Doodle mock sessions.
+                Offer comparison tools and optional external scheduling links.
               </p>
 
               <div className="space-y-2.5 mb-8 text-xs text-slate-300">
@@ -1064,7 +1063,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2 text-amber-300 font-medium">
                   <Calendar className="h-4 w-4 text-amber-400 shrink-0" />
-                  <span><strong>1-on-1 Advisory & Mocks via Doodle</strong></span>
+                  <span>External scheduling link only, if configured; no advisory service included</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-amber-400 shrink-0" />
@@ -1072,7 +1071,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-amber-400 shrink-0" />
-                  <span>Recruiter Doodle Availability Polls</span>
+                  <span>Create external Doodle poll links</span>
                 </div>
               </div>
             </div>
@@ -1191,7 +1190,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Plans & pricing
             </button>
             <button onClick={onOpenDoodle} className="hover:text-white transition-colors cursor-pointer">
-              Doodle 1:1 Booking
+              External Scheduling
             </button>
             <button onClick={onOpenAuth} className="hover:text-white transition-colors cursor-pointer">
               Sign In
