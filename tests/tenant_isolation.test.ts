@@ -27,6 +27,8 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     const suffix = Date.now();
     const accountA = await db.createUser('Tenant A', `tenant-a-${suffix}@example.org`, 'StrongPass123!');
     const accountB = await db.createUser('Tenant B', `tenant-b-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(accountA.user.email, accountA.code);
+    await db.verifyEmail(accountB.user.email, accountB.code);
 
     await db.saveTask({
       taskId: `task-a-${suffix}`,
@@ -78,6 +80,8 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     const suffix = Date.now();
     const accountA = await db.createUser('Chat Tenant A', `chat-a-${suffix}@example.org`, 'StrongPass123!');
     const accountB = await db.createUser('Chat Tenant B', `chat-b-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(accountA.user.email, accountA.code);
+    await db.verifyEmail(accountB.user.email, accountB.code);
     const jobId = `private-job-${suffix}`;
 
     await db.saveJob({
@@ -112,6 +116,8 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     const suffix = Date.now();
     const owner = await db.createUser('Job Owner', `job-owner-${suffix}@example.org`, 'StrongPass123!');
     const other = await db.createUser('Other User', `job-other-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(owner.user.email, owner.code);
+    await db.verifyEmail(other.user.email, other.code);
     const jobId = `owned-job-${suffix}`;
 
     await db.saveJob({
