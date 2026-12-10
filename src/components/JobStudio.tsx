@@ -347,6 +347,11 @@ export const JobStudio: React.FC<JobStudioProps> = ({
             onChange={(e) => setJobDescription(e.target.value)}
             className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-4 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-indigo-500 leading-relaxed"
           />
+          {jobDescription.includes('[DEMO ONLY') && (
+            <p className="mt-2 text-[11px] text-amber-300">
+              Illustrative template selected. Replace it with the real employer job posting before generating an application.
+            </p>
+          )}
         </div>
 
         {formError && (
