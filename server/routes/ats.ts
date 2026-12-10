@@ -18,6 +18,10 @@ atsRouter.post('/instant-scan', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Please provide a job description (at least 20 characters) to audit against.' });
     }
 
+    if (resumeText.length > 50000 || jobDescription.length > 40000) {
+      return res.status(413).json({ error: 'Resume text or job description exceeds the supported size limit.' });
+    }
+
     const user = await getUserFromReq(req);
     const guestId = !user ? getOrSetGuestId(req, res) : undefined;
 
@@ -101,9 +105,9 @@ ${jobDescription.slice(0, 4000)}
     if (user) {
       await db.logActivity(
         user.id,
-        `ATS Instant Scan (${scanResult.score}%)`,
+        'ATS Keyword Review',
         'application',
-        `Scored resume for ${targetRole || 'Role'}: ${scanResult.score}% (${scanResult.grade}).`
+        'Compared exact resume and job-description keyword overlap; no ATS score or callback prediction was generated.'
       );
     }
 
@@ -115,8 +119,6 @@ ${jobDescription.slice(0, 4000)}
     });
   } catch (err: any) {
     console.error('[ATS Instant Scan Error]:', err);
-    res.status(500).json({ 
-      error: err.message || 'Failed to complete ATS scan. Please check your inputs and try again.' 
-    });
+    res.status(500).json({ error: 'ATS keyword review failed. Please try again.' });
   }
 });
