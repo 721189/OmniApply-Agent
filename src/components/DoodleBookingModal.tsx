@@ -127,7 +127,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
               <div className="flex items-start justify-between">
                 <div>
                   <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                    <span>1-on-1 Executive Offer Strategy (45 min)</span>
+                    <span>Offer Strategy Session (external provider; duration set by provider)</span>
                   </h4>
                   <p className="text-xs text-slate-300 mt-1">
                     If an external booking page is configured, you can open it to arrange an offer-strategy session. The provider, availability, and session delivery are managed outside OmniApply.
@@ -151,7 +151,7 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
               <div className="flex items-start justify-between">
                 <div>
                   <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                    <span>System Design & Behavioral Mock Interview (60 min)</span>
+                    <span>Mock Interview Request (external provider; duration set by provider)</span>
                   </h4>
                   <p className="text-xs text-slate-300 mt-1">
                     Use a configured external booking page to request a mock interview. OmniApply does not deliver or confirm interview sessions.
