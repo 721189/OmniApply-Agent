@@ -45,6 +45,7 @@ describe('Paid checkout fail-closed contract', () => {
   });
 
   it('persists a server-priced order and ignores client price and owner fields', async () => {
+    const realFetch = globalThis.fetch.bind(globalThis);
     const providerFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({
         id: 'order_provider_test_123',
@@ -56,7 +57,7 @@ describe('Paid checkout fail-closed contract', () => {
     );
 
     try {
-      const response = await fetch(`${baseUrl}/api/billing/razorpay/create-order`, {
+      const response = await realFetch(`${baseUrl}/api/billing/razorpay/create-order`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
