@@ -28,28 +28,8 @@ router.post('/analyze', async (req: Request, res: Response) => {
     const user = await getUserFromReq(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
-    const { urls: requestedUrls, userName } = req.body as { urls?: ProfileUrls; userName?: string };
-    const urls = (requestedUrls && typeof requestedUrls === 'object' ? requestedUrls : {}) as ProfileUrls;
-    const hasCandidateInput = [
-      urls.linkedin,
-      urls.github,
-      urls.leetcode,
-      urls.substack,
-      urls.twitter,
-      urls.portfolio,
-      urls.resumeText,
-    ].some((value) => typeof value === 'string' && value.trim().length > 0);
-
-    if (!hasCandidateInput) {
-      return res.status(400).json({
-        error: 'Provide at least one profile URL or resume/background text before analysis.',
-        code: 'CANDIDATE_EVIDENCE_REQUIRED',
-      });
-    }
-
-    const name = typeof userName === 'string' && userName.trim()
-      ? userName.trim().slice(0, 120)
-      : user.name || 'Candidate';
+    const { urls, userName } = req.body as { urls: ProfileUrls; userName?: string };
+    const name = userName || user.name || 'Engineer';
 
     const taskId = `task-analysis-${Date.now()}`;
     const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
