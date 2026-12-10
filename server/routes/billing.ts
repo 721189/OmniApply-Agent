@@ -167,7 +167,7 @@ billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
   }
 
   try {
-    const inserted = await db.recordPaymentWebhookEvent({
+    const result = await db.recordPaymentWebhookEvent({
       id: randomUUID(),
       providerEventId: eventId,
       eventType,
@@ -175,9 +175,14 @@ billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
       payloadSha256: createHash('sha256').update(rawBody).digest('hex'),
     });
 
-    return res.status(inserted ? 202 : 200).json({
+    if (result === 'conflict') {
+      console.error('[Billing] Webhook event ID was reused with a different signed payload');
+      return res.status(409).json({ error: 'Webhook event identifier conflicts with a previously received payload' });
+    }
+
+    return res.status(result === 'inserted' ? 202 : 200).json({
       accepted: true,
-      duplicate: !inserted,
+      duplicate: result === 'duplicate',
       processed: false,
       message: 'Webhook durably recorded; entitlement reconciliation is not enabled.',
     });
