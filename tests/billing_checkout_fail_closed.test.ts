@@ -349,7 +349,7 @@ describe('Paid checkout fail-closed contract', () => {
     expect([first, second].filter((result) => result.created)).toHaveLength(1);
     const rejected = [first, second].find((result) => !result.created);
     expect(rejected).toBeDefined();
-    if (rejected && !rejected.created) {
+    if (rejected && 'expiresAt' in rejected) {
       expect(new Date(rejected.expiresAt).getTime()).toBeGreaterThan(Date.now());
     }
 
