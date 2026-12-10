@@ -436,6 +436,18 @@ export class SQLiteDatabase {
     );
   }
 
+  async getPaymentOrderForUser(providerOrderId: string, userId: string): Promise<{
+    id: string; user_id: string; provider_order_id: string; plan_id: 'pro' | 'executive';
+    billing_cycle: 'monthly' | 'quarterly'; amount_minor: number; currency: 'INR' | 'USD';
+    status: string; expires_at: string;
+  } | undefined> {
+    return getSql(
+      `SELECT id, user_id, provider_order_id, plan_id, billing_cycle, amount_minor, currency, status, expires_at
+       FROM payment_orders WHERE provider_order_id = ? AND user_id = ? LIMIT 1`,
+      [providerOrderId, userId]
+    );
+  }
+
   async attachProviderOrderToPayment(input: {
     id: string; userId: string; providerOrderId: string;
   }): Promise<boolean> {
