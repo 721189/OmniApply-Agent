@@ -66,6 +66,20 @@ describe('Paid checkout fail-closed contract', () => {
     const duplicateBody = await duplicate.json();
     expect(duplicateBody.duplicate).toBe(true);
     expect(duplicateBody.processed).toBe(false);
+
+    const alteredBody = JSON.stringify({
+      event: 'payment.failed',
+      payload: { payment: { entity: { order_id: 'order_unmatched_test' } } },
+    });
+    const alteredSignature = createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
+      .update(Buffer.from(alteredBody))
+      .digest('hex');
+    const conflict = await fetch(`${baseUrl}/api/billing/razorpay/webhook`, {
+      method: 'POST',
+      headers: { ...headers, 'x-razorpay-signature': alteredSignature },
+      body: alteredBody,
+    });
+    expect(conflict.status).toBe(409);
   });
 
   it('requires an authenticated account before checkout', async () => {
