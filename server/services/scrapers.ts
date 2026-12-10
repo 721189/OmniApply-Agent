@@ -625,7 +625,7 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
 
     if (res.ok) {
       const text = await res.text();
-      const titleMatches = Array.from(text.matchAll(/<title>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([\\s\\S]*?))<\\/title>/gi));
+      const titleMatches = Array.from(text.matchAll(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/gi));
       const articles: string[] = [];
       for (const match of titleMatches.slice(1, 4)) {
         const cleanTitle = (match[1] || match[2] || '').trim();
