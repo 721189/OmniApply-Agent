@@ -263,10 +263,10 @@ export function extractUsernameFromUrl(url: string, platform: 'github' | 'leetco
     try {
       const parsed = new URL(clean.startsWith('http') ? clean : `https://${clean}`);
       const host = parsed.hostname.toLowerCase();
-      const publication = host.match(/^([a-z0-9_-]+)\\.substack\\.com$/);
+      const publication = host.match(/^([a-z0-9_-]+)\.substack\.com$/);
       if (publication) return publication[1];
       if (host === 'substack.com') {
-        const handle = parsed.pathname.match(/^\\/@([a-zA-Z0-9_-]+)/);
+        const handle = parsed.pathname.match(/^\/@([a-zA-Z0-9_-]+)/);
         return handle ? handle[1] : '';
       }
       return '';
