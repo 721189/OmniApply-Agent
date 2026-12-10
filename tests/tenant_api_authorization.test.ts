@@ -82,7 +82,7 @@ describe('Cross-account API authorization matrix', () => {
     expect(jobs.status).toBe(200);
     expect((await jobs.json()).jobs).toEqual([]);
     expect(urls.status).toBe(200);
-    expect((await urls.json()).urls).toBeNull();
+    expect((await urls.json()).urls).toEqual({ linkedin: '', github: '', leetcode: '', substack: '', twitter: '', portfolio: '', resumeText: '' });
     expect(task.status).toBe(404);
     expect(JSON.stringify(await logs.json())).not.toContain('owner-only activity');
 
