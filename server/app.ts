@@ -1122,7 +1122,7 @@ Guidelines:
     try {
       const user = await getUserFromReq(req);
       const targetId = user ? user.id : getOrSetGuestId(req, res);
-      const history = await db.getChatHistory(user ? user.id : getOrSetGuestId(req, res));
+      const history = await db.getChatHistory(targetId);
       res.json({ history, isGuest: !user });
     } catch (err: any) {
       console.warn('[Chat History Notice]:', err?.message || err);
@@ -1208,8 +1208,7 @@ Provide a concise, high-value, tactical, actionable answer for the candidate. Be
   app.delete('/api/chat/history', async (req: Request, res: Response) => {
     try {
       const user = await getUserFromReq(req);
-      const guestId = parseCookies(req).omniapply_guest_id;
-      const targetId = user ? user.id : (guestId || 'guest');
+      const targetId = user ? user.id : getOrSetGuestId(req, res);
       await db.clearChatHistory(targetId);
       if (user) {
         await db.logActivity(user.id, 'Cleared Chat History', 'chat', 'Candidate wiped AI conversation history');
