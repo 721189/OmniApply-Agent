@@ -333,7 +333,7 @@ export async function createApp() {
       time: new Date().toISOString(), 
       engine: 'OmniApply AI Agent Core',
       database: dbProbe,
-      workerPipeline: 'In-Process Asynchronous Pipeline Worker Engine'
+      workerPipeline: 'Request-bound AI processing; durable background queue not implemented'
     });
   });
 
@@ -585,7 +585,7 @@ export async function createApp() {
         : user.name || 'Candidate';
 
       const taskId = `task-analysis-${Date.now()}`;
-      const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
+      const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
         userId: user.id,
@@ -599,7 +599,7 @@ export async function createApp() {
           {
             timestamp: new Date().toISOString(),
             level: 'info',
-            message: `Async worker task dispatched on priority application queue`,
+            message: `Request-bound profile analysis started; no durable background queue is active.`,
             workerId,
             stage: 'Task Queued',
           },
@@ -694,7 +694,7 @@ export async function createApp() {
           {
             timestamp: new Date().toISOString(),
             level: 'info',
-            message: `Async worker task started for ${companyName} (${jobTitle})`,
+            message: `Request-bound application generation started for ${companyName} (${jobTitle}).`,
             workerId,
             stage: 'Job Ingestion',
           },
