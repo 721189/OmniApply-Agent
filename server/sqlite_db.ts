@@ -871,6 +871,9 @@ export class SQLiteDatabase {
   }
 
   async verifyUserCredentials(email: string, password?: string): Promise<{ success: boolean; user?: UserAccount; token?: string; error?: string }> {
+    if (typeof password !== 'string' || password.length === 0 || password.length > 128) {
+      return { success: false, error: 'Invalid email or password' };
+    }
     const user = await this.getUserByEmail(email);
     if (!user) {
       return { success: false, error: 'User not found with this email' };
