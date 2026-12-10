@@ -945,7 +945,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="space-y-2.5 mb-8 text-xs text-slate-300">
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
-                  <span>5 Tailored Job Dossiers / mo</span>
+                  <span>Application preparation (limits subject to plan configuration)</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-emerald-400 shrink-0" />
