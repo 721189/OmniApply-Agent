@@ -17,7 +17,7 @@ export async function createApp() {
   // Do not accept traffic until the configured durable database has migrated successfully.
   await db.initialize();
   const app = express();
-  const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
   const matchesConfiguredSecret = (provided: string | undefined, expected: string | undefined) => {
     if (!provided || !expected) return false;
     const suppliedBuffer = Buffer.from(provided);
@@ -226,14 +226,14 @@ export async function createApp() {
   };
 
   const setSessionCookie = (res: Response, token: string) => {
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     res.setHeader('Set-Cookie', [
       `omniapply_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isProd ? '; Secure' : ''}`
     ]);
   };
 
   const clearSessionCookie = (res: Response) => {
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     res.setHeader('Set-Cookie', [
       `omniapply_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${isProd ? '; Secure' : ''}`
     ]);
@@ -269,7 +269,7 @@ export async function createApp() {
       return cookies.omniapply_guest_id;
     }
     const guestId = `guest_${randomUUID()}`;
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     const cookieStr = `omniapply_guest_id=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
     const existing = res.getHeader('Set-Cookie');
@@ -308,7 +308,7 @@ export async function createApp() {
         return res.status(403).json({ error: 'Request origin validation failed.' });
       }
     } else {
-      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
       if (isProduction && parseCookies(req).omniapply_session) {
         return res.status(403).json({ error: 'Origin header is required for cookie-authenticated state changes.' });
       }
@@ -324,7 +324,7 @@ export async function createApp() {
   // --- 1. Health & Readiness Probe (Active PostgreSQL / SQL connectivity test) ---
   app.get('/api/health', async (req: Request, res: Response) => {
     const dbProbe = await db.probeHealth();
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     const isHealthy = dbProbe.status === 'healthy' || (!isProd && dbProbe.status === 'degraded');
     const statusCode = isHealthy ? 200 : 503;
 
