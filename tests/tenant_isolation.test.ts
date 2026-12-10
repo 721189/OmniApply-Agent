@@ -163,7 +163,7 @@ describe('Tenant isolation for tasks and referenced job context', () => {
       body: JSON.stringify({ jobTitle: 'Stolen Role' }),
     });
     expect(crossTenantUpdate.status).toBe(404);
-    expect((await db.getJob(jobId))?.userId).toBe(owner.user.id);
+    expect((await db.getJobForUser(jobId, owner.user.id))?.userId).toBe(owner.user.id);
   });
 
   it('does not expose operational metrics or migration details without admin secrets', async () => {
@@ -236,7 +236,7 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     });
     expect(imported).toBe(true);
 
-    const original = await db.getJob(sourceJobId);
+    const original = await db.getJobForUser(sourceJobId, source.user.id);
     expect(original?.userId).toBe(source.user.id);
     expect(original?.companyName).toBe('Source Private Company');
 
