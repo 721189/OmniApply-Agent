@@ -279,7 +279,9 @@ export async function createApp() {
 
   const getOrSetGuestId = (req: Request, res: Response): string => {
     const cookies = parseCookies(req);
-    if (cookies.omniapply_guest_id) {
+    // Guest IDs are bearer capabilities. Accept only our high-entropy UUID
+    // format; never let a caller choose a predictable conversation namespace.
+    if (cookies.omniapply_guest_id && /^guest_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cookies.omniapply_guest_id)) {
       return cookies.omniapply_guest_id;
     }
     const guestId = `guest_${randomUUID()}`;
