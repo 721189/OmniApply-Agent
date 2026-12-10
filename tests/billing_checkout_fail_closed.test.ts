@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createApp } from '../server/app';
 import { db } from '../server/sqlite_db';
 
@@ -8,6 +8,7 @@ describe('Paid checkout fail-closed contract', () => {
   let server: Server;
   let baseUrl: string;
   let token: string;
+  let userId: string;
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
@@ -26,6 +27,7 @@ describe('Paid checkout fail-closed contract', () => {
     const created = await db.createUser('Billing Test', email, 'StrongPassword!2026');
     await db.verifyEmail(email, created.code);
     token = created.token;
+    userId = created.user.id;
   });
 
   afterAll(async () => {
@@ -80,6 +82,45 @@ describe('Paid checkout fail-closed contract', () => {
       body: alteredBody,
     });
     expect(conflict.status).toBe(409);
+  });
+
+  it('activates only a matching captured payment once and grants the server-stored plan', async () => {
+    const orderId = randomUUID();
+    await db.createPaymentOrderRecord({
+      id: orderId,
+      userId,
+      receipt: `receipt_${orderId.replace(/-/g, '')}`,
+      planId: 'pro',
+      billingCycle: 'monthly',
+      amountMinor: 199900,
+      currency: 'INR',
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    expect(await db.attachProviderOrderToPayment({
+      id: orderId,
+      userId,
+      providerOrderId: `order_${orderId.replace(/-/g, '')}`,
+    })).toBe(true);
+
+    const wrongAmount = await db.activateCapturedPaymentOrder({
+      orderId, userId, paymentId: 'pay_wrong_amount', amountMinor: 1, currency: 'INR',
+    });
+    expect(wrongAmount).toBe('not_eligible');
+
+    const activated = await db.activateCapturedPaymentOrder({
+      orderId, userId, paymentId: 'pay_valid_capture', amountMinor: 199900, currency: 'INR',
+    });
+    expect(activated).toBe('activated');
+
+    const duplicate = await db.activateCapturedPaymentOrder({
+      orderId, userId, paymentId: 'pay_valid_capture', amountMinor: 199900, currency: 'INR',
+    });
+    expect(duplicate).toBe('already_activated');
+
+    const updatedUser = await db.getUserById(userId);
+    expect(updatedUser?.tier).toBe('pro');
+    expect(updatedUser?.subscriptionStatus).toBe('active');
+    expect(new Date(updatedUser?.subscriptionExpiresAt || 0).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('requires an authenticated account before checkout', async () => {
