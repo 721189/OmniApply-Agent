@@ -218,7 +218,7 @@ export async function createApp() {
           list[name] = decodeURIComponent(rawValue).trim();
         } catch {
           // Ignore malformed cookie values rather than allowing URI decoding to abort auth handling.
-          continue;
+          return;
         }
       }
     });
