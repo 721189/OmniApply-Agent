@@ -233,6 +233,27 @@ export function verifyRazorpayPaymentSignature(
 }
 
 /**
+ * Verify Razorpay webhook signatures against the exact raw request bytes.
+ * The webhook secret is distinct from the API key secret.
+ */
+export function verifyRazorpayWebhookSignature(
+  rawBody: Buffer,
+  signature: string | undefined,
+  webhookSecret: string | undefined
+): boolean {
+  if (!rawBody?.length || !signature || !webhookSecret) return false;
+  if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
+
+  try {
+    const expected = crypto.createHmac('sha256', webhookSecret).update(rawBody).digest();
+    const actual = Buffer.from(signature, 'hex');
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Doodle Scheduling Helper
  * Generates personalized Doodle 1-on-1 advisory links and recruiter poll templates
  */
