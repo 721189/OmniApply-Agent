@@ -713,9 +713,9 @@ export async function createApp() {
     }
 
     const job: JobApplication = {
-      id: jobData.id || `job-${Date.now()}`,
+      id: `job-${randomUUID()}`,
       userId: user.id,
-      createdAt: jobData.createdAt || new Date().toISOString(),
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       jobTitle: jobData.jobTitle,
       companyName: jobData.companyName,
@@ -740,14 +740,35 @@ export async function createApp() {
 
     const { id } = req.params;
     const existingJob = await db.getJob(id);
-    if (!existingJob) {
+    if (!existingJob) return res.status(404).json({ error: 'Job not found' });
+    if (existingJob.userId !== user.id) {
       return res.status(404).json({ error: 'Job not found' });
     }
-    if (existingJob.userId !== user.id) {
-      return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'Invalid job update payload.' });
     }
 
-    const updates = req.body;
+    const allowedFields = [
+      'jobTitle', 'companyName', 'targetPlatform', 'jobUrl', 'jobDescription',
+      'salaryExpectation', 'noticePeriod', 'status', 'applicationPackage',
+      'offerDetails', 'notes', 'appliedDate',
+    ] as const;
+    const updates = Object.fromEntries(
+      allowedFields
+        .filter((field) => Object.prototype.hasOwnProperty.call(req.body, field))
+        .map((field) => [field, req.body[field]])
+    ) as Partial<JobApplication>;
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No supported job fields were provided.' });
+    }
+    if (updates.status && !['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(updates.status)) {
+      return res.status(400).json({ error: 'Invalid job status.' });
+    }
+    if (updates.notes !== undefined && (typeof updates.notes !== 'string' || updates.notes.length > 5000)) {
+      return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
+    }
+
     const updated = await db.updateJob(id, updates);
     res.json({ success: true, job: updated });
   });
@@ -765,7 +786,13 @@ export async function createApp() {
       return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
     }
 
-    const { status, notes } = req.body;
+    const { status, notes } = req.body || {};
+    if (!['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid job status.' });
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 5000)) {
+      return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
+    }
     const updated = await db.updateJobStatus(id, status, notes);
     res.json({ success: true, job: updated });
   });
