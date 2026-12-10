@@ -83,6 +83,15 @@ describe('Auth HttpOnly Session Cookie & JSON Payload Security', () => {
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=Lax');
   });
+  it('ignores malformed percent-encoded cookies without failing the request', async () => {
+    const response = await fetch(`${serverUrl}/api/auth/me`, {
+      headers: { Cookie: 'omniapply_session=%' },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.user).toBeNull();
+  });
+
   it('rejects cross-origin and originless cookie-authenticated state changes in production', async () => {
     const loginResponse = await fetch(`${serverUrl}/api/auth/login`, {
       method: 'POST',
