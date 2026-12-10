@@ -16,7 +16,7 @@ describe('Authentication & Cryptography Unit Tests', () => {
     expect(hash).toBeDefined();
     expect(salt).toBeDefined();
     expect(hash.length).toBe(128); // 64-byte hex digest
-    expect(salt).toMatch(/^pbkdf2-sha512\\$210000\\$[a-f0-9]{32}$/);
+    expect(salt).toMatch(/^pbkdf2-sha512\$210000\$[a-f0-9]{32}$/);
 
     // Correct password verifies successfully
     const isValid = verifyPassword(password, hash, salt);
