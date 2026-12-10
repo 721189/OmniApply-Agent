@@ -1,53 +1,55 @@
 # Phase 1 — Cross-account authorization audit
 
-**Scope:** authenticated account-to-account isolation in the Express API and SQLite/PostgreSQL adapter surface.  
-**Reviewed head:** `cto/career-evidence-integrity-2026-12-10` at `9673622141084959e91677c52753f824f94b6458`.  
-**Status:** implementation review and regression coverage in progress; not a penetration-test certification.
+**Scope:** authenticated account-to-account isolation across the Express API, billing/ATS routers, and SQLite/PostgreSQL persistence.
+**Reviewed branch:** `cto/tenant-isolation-phase1-2026-12-11`.
+**Latest implementation head at review:** `3f674fb364c7a9e5aa7cc74a05145a2e35aedcbe`.
+**Status:** implementation and route review updated; exact-head CI and PostgreSQL execution are pending. This is not a penetration-test certification.
 
-## Findings
+## Route review
 
-### Positive controls observed
+### Authenticated, owner-scoped routes
 
-- Authenticated user identity is derived from a verified session token, not request-body `userId`.
-- Candidate analysis reads are keyed by the authenticated user ID.
-- Saved platform URLs are read and written using the authenticated user ID.
-- Job creation generates its own ID and assigns `userId` from the authenticated session.
-- Job reads, updates, status changes, offer updates, calendar exports and deletion first scope the lookup by both job ID and owner ID. Database update/delete methods repeat the owner condition.
-- Task detail lookup checks the task's stored owner; task list results are filtered by the authenticated owner.
-- Referenced job context in AI chat is fetched with `getJobForUser` before it is included in the model prompt.
-- User export/import is scoped to the authenticated account; imported jobs receive new IDs and the authenticated owner ID.
-- Profile update persistence currently allowlists display name/title/location/avatar fields; privilege, identity, password and subscription fields are not updated from the request body.
-- Metrics and migration inspection endpoints require separate configured secrets and return not-found when the secret is absent or invalid.
+Reviewed the routes in `server/app.ts`, `server/routes/billing.ts`, and `server/routes/ats.ts`.
 
-### Architectural limitations
+- Profile URLs, candidate analysis, profile analysis, application generation, job listing/creation/update/status/offer/calendar/deletion, task list/detail, user export/import, and activity history derive the owner from the verified session returned by `getUserFromReq`.
+- Job read/update/delete paths use job ID plus authenticated owner ID. The database update and delete statements repeat the owner predicate; job insertion uses a plain INSERT so a colliding ID cannot replace another account's row.
+- Task list/detail/delete use owner-scoped SQL. Task upsert uses one conflict statement with an owner equality predicate; a task ID collision from a different account is rejected atomically.
+- AI chat loads candidate analysis and referenced jobs using the authenticated account ID before adding the context to the model prompt.
+- Billing order creation and payment verification require an authenticated account and query/update orders with that account ID. The webhook is intentionally unauthenticated at the session layer but requires a valid Razorpay HMAC signature and durable event deduplication. Legacy direct tier activation is disabled.
+- ATS keyword scanning is intentionally public and stateless: it does not persist submitted resume/job text or attach it to an account.
+- Public health, pricing/config, and guest subscription information expose no account records. Metrics and migration inspection require separate configured secrets.
 
-- This is currently an individual-account isolation model, **not organisation-level multi-tenancy**. There are no organisation memberships, tenant roles, RBAC policy engine, SSO or SCIM controls.
-- Task ownership has now been promoted into the relational schema by migration v7: existing owner IDs are backfilled from task JSON and an indexed `user_id` column supports owner-scoped reads and deletes.
-- Task writes now use a single `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE existing_owner = incoming_owner` statement. A conflicting task ID owned by another account results in zero changed rows and is rejected, avoiding the previous read-then-write race.
-- Guest chat identifiers are bearer capabilities: possession of the guest cookie grants access to that guest conversation. They are generated with UUID entropy in the active API path; they must never be logged or exposed in URLs or analytics.
-- This review does not establish safety against SQL/database administrator access, compromised application credentials, malicious dependencies, or infrastructure-level compromise.
+### Security findings fixed during this review
 
-## Regression coverage added
+1. **Session ledger lookup was fail-open.** A database exception while checking whether a signed token existed in `user_tokens` was swallowed, allowing the signed token to be accepted. The lookup now must succeed and match the token owner; database errors propagate and authentication fails closed.
+2. **Logout could claim success after failed revocation.** `revokeToken` no longer swallows database errors, and the logout route returns service unavailable when durable revocation cannot be confirmed.
+3. **Account deletion was not atomic.** The previous sequence deleted the user and child rows through separate operations. It now deletes owner records and the user row inside one PostgreSQL or SQLite transaction; rollback occurs on failure. Session-cache entries are evicted only after commit.
+4. **Guest conversation IDs are bearer capabilities.** The active API issues UUID-based guest IDs in HttpOnly, SameSite cookies and now rejects caller-selected IDs outside the generated UUID format. The billing and stateless ATS responses no longer return guest IDs in JSON.
 
-`tests/tenant_api_authorization.test.ts` adds API-level checks that a second verified account cannot:
+### Session and deletion semantics
 
-- read another account's candidate analysis, saved URLs, tasks, jobs or activity;
-- retrieve another account's job calendar;
-- update job details, status or offer data;
-- delete another account's job;
-- reference another account's job in AI chat context;
-- mass-assign account identity, verification, subscription, password-hash or token-version fields through profile update.
+- Session tokens are HMAC-signed, expire, and include a token version checked against the current user record.
+- Logout deletes the individual token from the durable session ledger.
+- Password change and revoke-all-sessions increment token version and remove stored session rows, invalidating existing sessions.
+- Account deletion removes user-owned tokens, candidate analysis, jobs, tasks, chat messages, activity, and the user row in one transaction. Payment orders are removed through their declared user foreign-key cascade; webhook event references are set null by their declared FK behavior.
 
-The existing `tests/tenant_isolation.test.ts` already covers task list/detail isolation, referenced-job isolation, immutable job ownership, protected operational endpoints, guest ID issuance, unverified sessions and import ID reassignment.
+## Persistence and regression coverage
+
+- Migration v7 (`007_task_owner_isolation`) adds `agent_tasks.user_id`, backfills owner IDs from task JSON, and adds an owner/created-time index in PostgreSQL and SQLite.
+- API-level tests cover cross-account reads and writes for candidate analysis, saved URLs, jobs, tasks, activity, calendar export, job mutation/deletion, AI chat referenced-job context, and profile mass-assignment.
+- Additional tests cover task ID collision races, logout token revocation, and owner-data deletion.
+- CI now includes a PostgreSQL 16 service job that runs the full Vitest suite and TypeScript check against PostgreSQL, in addition to the existing SQLite CI job.
 
 ## Phase 1 acceptance criteria
 
-- [x] API authorization matrix passes on the pre-migration test head (`e56092d`); the migration/atomic-write extension is awaiting exact-head CI.
-- [ ] Exact-head full test suite, TypeScript check and production build pass with migration v7.
-- [ ] Review all authenticated routes and all DB methods reachable from them; no unreviewed sensitive route remains.
-- [ ] Fix any confirmed cross-account read/write, IDOR, mass-assignment or privilege-escalation finding.
-- [ ] Add PostgreSQL-backed authorization tests, not SQLite-only evidence.
-- [ ] Review session revocation, account deletion cascades, guest-chat capability handling and PostgreSQL race conditions.
+- [x] Route review across app, billing, and ATS routes; public/guest routes and secret-gated operational routes are explicitly classified.
+- [x] Fix session-ledger fail-open behavior and make logout failure visible.
+- [x] Make account deletion transactional for both supported database engines.
+- [x] Harden guest capability cookie validation and remove guest IDs from unrelated API response bodies.
+- [x] Add task ownership race, logout revocation, and account deletion regression tests.
+- [ ] Exact latest-head SQLite CI, TypeScript, full test suite, and production build pass.
+- [ ] PostgreSQL 16 full test suite passes, including migration v7 and task upsert race checks.
+- [ ] Review CI logs for the exact latest head and resolve all failures.
 - [ ] Independent security review / penetration test completed before organisational pilot.
 
-**Decision:** Phase 1 is not complete until the full route and persistence review, exact-head CI, and PostgreSQL-backed tests are complete. Passing these tests is necessary but not sufficient for production approval.
+**Decision:** Phase 1 remains open until the latest exact-head CI and PostgreSQL job pass. A passing test suite is necessary but not sufficient for production or organisational approval.
