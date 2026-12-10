@@ -391,12 +391,32 @@ export class SQLiteDatabase {
 
   public async insertUserRecord(u: StoredUser) {
     await runSql(
-      `INSERT OR REPLACE INTO users (
-        id, name, email, is_verified, title, location, avatar_url, 
-        verification_code, verification_code_expires_at, token_version, 
-        password_hash, password_salt, saved_urls, tier, stripe_customer_id, 
+      `INSERT INTO users (
+        id, name, email, is_verified, title, location, avatar_url,
+        verification_code, verification_code_expires_at, token_version,
+        password_hash, password_salt, saved_urls, tier, stripe_customer_id,
         stripe_subscription_id, subscription_status, subscription_expires_at, subscription_payment_order_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        email = EXCLUDED.email,
+        is_verified = EXCLUDED.is_verified,
+        title = EXCLUDED.title,
+        location = EXCLUDED.location,
+        avatar_url = EXCLUDED.avatar_url,
+        verification_code = EXCLUDED.verification_code,
+        verification_code_expires_at = EXCLUDED.verification_code_expires_at,
+        token_version = EXCLUDED.token_version,
+        password_hash = EXCLUDED.password_hash,
+        password_salt = EXCLUDED.password_salt,
+        saved_urls = EXCLUDED.saved_urls,
+        tier = EXCLUDED.tier,
+        stripe_customer_id = EXCLUDED.stripe_customer_id,
+        stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+        subscription_status = EXCLUDED.subscription_status,
+        subscription_expires_at = EXCLUDED.subscription_expires_at,
+        subscription_payment_order_id = EXCLUDED.subscription_payment_order_id,
+        created_at = EXCLUDED.created_at;`,
       [
         u.id,
         u.name,
