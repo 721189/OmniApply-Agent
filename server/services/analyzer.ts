@@ -195,12 +195,17 @@ Return a valid JSON object matching this schema strictly:
     const parsed = JSON.parse(text);
 
     // Compute verified skills matrix by merging detected portfolio skills if missing
-    let skillsMatrix = parsed.skillsMatrix || [];
-    if (skillsMatrix.length === 0 && portfolioScrape && portfolioScrape.detectedSkills.length > 0) {
-      skillsMatrix = [
-        { category: 'Portfolio Stack', skills: portfolioScrape.detectedSkills.slice(0, 8) },
-        { category: 'Core Skills', skills: ['JavaScript', 'TypeScript', 'HTML/CSS', 'Git', 'REST APIs'] }
-      ];
+    // Skills shown as evidence-backed are derived only from retrieved source data.
+    // LLM-proposed skills are intentionally not promoted into the verified dossier.
+    const skillsMatrix: Array<{ category: string; skills: string[] }> = [];
+    if (portfolioScrape?.success && portfolioScrape.detectedSkills.length > 0) {
+      skillsMatrix.push({ category: 'Portfolio Stack', skills: portfolioScrape.detectedSkills.slice(0, 8) });
+    }
+    if (ghScrape.success && ghScrape.topLanguages.length > 0) {
+      skillsMatrix.push({ category: 'GitHub Languages', skills: ghScrape.topLanguages.slice(0, 8) });
+    }
+    if (lcScrape.success && lcScrape.metrics.topTopics.length > 0) {
+      skillsMatrix.push({ category: 'LeetCode Topics', skills: lcScrape.metrics.topTopics.slice(0, 8) });
     }
 
     // Compute verified evidence trail directly from scraped data
@@ -289,84 +294,50 @@ Return a valid JSON object matching this schema strictly:
         description: portfolioScrape?.description || '',
         bio: portfolioScrape?.bioText || '',
         url: urls.portfolio,
-        projects: parsed.portfolioDetails?.projects || portfolioScrape?.projectsFound || [],
+        projects: portfolioScrape?.success ? portfolioScrape.projectsFound : [],
         detectedSkills: portfolioScrape?.detectedSkills || [],
       } : undefined,
-      githubMetrics: hasGithub ? (parsed.githubMetrics || {
-        username: ghHandle,
+      githubMetrics: {
+        username: ghScrape.success ? ghScrape.username : ghHandle,
         totalRepos: ghScrape.success ? ghScrape.totalRepos : 0,
-        topLanguages: ghScrape.success && ghScrape.topLanguages.length ? ghScrape.topLanguages : [],
+        topLanguages: ghScrape.success ? ghScrape.topLanguages : [],
         featuredRepos: ghScrape.success ? ghScrape.featuredRepos : [],
-        commitFrequency: ghScrape.success ? 'Active' : 'Not Provided',
-        codeQualityRating: 0,
-      }) : {
-        username: '',
-        totalRepos: 0,
-        topLanguages: [],
-        featuredRepos: [],
-        commitFrequency: 'Not Provided',
+        commitFrequency: 'Not available unless supported by retrieved activity data',
         codeQualityRating: 0,
       },
-      leetcodeMetrics: hasLeetcode ? (parsed.leetcodeMetrics || {
+      leetcodeMetrics: {
         totalSolved: lcScrape.success ? lcScrape.metrics.totalSolved : 0,
         easySolved: lcScrape.success ? lcScrape.metrics.easySolved : 0,
         mediumSolved: lcScrape.success ? lcScrape.metrics.mediumSolved : 0,
         hardSolved: lcScrape.success ? lcScrape.metrics.hardSolved : 0,
         estimatedRating: lcScrape.success ? lcScrape.metrics.estimatedRating : 0,
-        topTopics: lcScrape.success && lcScrape.metrics.topTopics.length ? lcScrape.metrics.topTopics : [],
-        globalRankingTopPercent: lcScrape.success ? lcScrape.metrics.globalRankingTopPercent : 'Not Provided',
-      }) : {
-        totalSolved: 0,
-        easySolved: 0,
-        mediumSolved: 0,
-        hardSolved: 0,
-        estimatedRating: 0,
-        topTopics: [],
-        globalRankingTopPercent: 'Not Provided / Unlinked',
+        topTopics: lcScrape.success ? lcScrape.metrics.topTopics : [],
+        globalRankingTopPercent: lcScrape.success ? lcScrape.metrics.globalRankingTopPercent : 'Not available',
       },
-      linkedinHighlights: parsed.linkedinHighlights || {
-        headline: `${userName} - Software Engineer`,
-        yearsOfExp: 0,
-        keyAchievements: [],
-        industryDomains: [],
-      },
-      substackInsights: hasSubstack ? (parsed.substackInsights || {
-        handle: subHandle,
-        publicationTopics: subScrape.success && subScrape.publicationTopics.length ? subScrape.publicationTopics : [],
+      substackInsights: {
+        handle: subScrape.success ? subScrape.handle : subHandle,
+        publicationTopics: subScrape.success ? subScrape.publicationTopics : [],
         technicalDepthScore: subScrape.success ? subScrape.technicalDepthScore : 0,
         notableArticles: subScrape.success ? subScrape.notableArticles : [],
-      }) : {
-        handle: '',
-        publicationTopics: [],
-        technicalDepthScore: 0,
-        notableArticles: [],
       },
-      twitterSignals: hasTwitter ? (parsed.twitterSignals || {
-        handle: twHandle,
-        publicBuildingFocus: [],
-        domainAuthority: 'Not Provided',
-      }) : {
+      twitterSignals: {
         handle: '',
         publicBuildingFocus: [],
-        domainAuthority: 'Not Provided',
+        domainAuthority: 'Not available - profile content is not retrieved by this service',
       },
-      keyStrengths: parsed.keyStrengths?.length ? parsed.keyStrengths : [
-        'Practical capability shipping responsive web applications from UI to server API.',
-        'Demonstrated tangible project delivery evidenced in portfolio.'
-      ],
-      competitiveAdvantages: parsed.competitiveAdvantages?.length ? parsed.competitiveAdvantages : [
-        'Solid foundational building velocity and modern framework agility.',
-        'Strong focus on clean modular UI and practical product delivery.'
-      ],
-      growthAreas: parsed.growthAreas || [],
-      overallMarketFitScore: parsed.overallMarketFitScore || 0,
+      // AI-generated strengths and market-fit scores are not evidence. Keep them
+      // unavailable until a separately benchmarked, reviewable assessment exists.
+      keyStrengths: [],
+      competitiveAdvantages: [],
+      growthAreas: [],
+      overallMarketFitScore: 0,
       analyzedAt: new Date().toISOString(),
       sourcesAnalyzed: {
-        linkedin: hasLinkedin,
+        linkedin: false,
         github: hasGithub,
         leetcode: hasLeetcode,
         substack: hasSubstack,
-        twitter: hasTwitter,
+        twitter: false,
         portfolio: hasPortfolio,
       },
     };
