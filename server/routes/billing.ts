@@ -303,10 +303,17 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
     const receipt = `oa_${id.replace(/-/g, '')}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
-    await db.createPaymentOrderRecord({
+    const reservation = await db.reservePaymentOrderRecord({
       id, userId: user.id, receipt, planId, billingCycle,
       amountMinor, currency: 'INR', expiresAt,
     });
+    if (!reservation.created) {
+      return res.status(409).json({
+        error: 'An unpaid payment order is already active for this account. Complete it or wait for it to expire before trying again.',
+        code: 'PAYMENT_ORDER_ALREADY_OPEN',
+        expiresAt: reservation.expiresAt,
+      });
+    }
 
     let providerOrder;
     try {
