@@ -221,11 +221,9 @@ async function initSchema() {
       return;
     } catch (pgErr: any) {
       const message = pgErr?.message || String(pgErr);
+      // Keep the configured pool intact. Clearing it makes later calls fall
+      // through to SQLite with DB_PATH='' and can mask the original PG error.
       console.error('[Database] PostgreSQL initialization/migration failed; refusing SQLite fallback:', message);
-      try {
-        await pgPool.end();
-      } catch {}
-      pgPool = null;
       throw new Error(`PostgreSQL initialization failed; refusing to start with SQLite fallback: ${message}`);
     }
   }
@@ -315,6 +313,9 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
     // Replace SQLite specific "INSERT OR REPLACE INTO" with Postgres upsert syntax if applicable
     if (pgSql.includes('INSERT OR REPLACE INTO')) {
       pgSql = pgSql.replace('INSERT OR REPLACE INTO', 'INSERT INTO');
+      // PostgreSQL requires ON CONFLICT before the statement terminator.
+      // SQLite callers include trailing semicolons in their SQL strings.
+      pgSql = pgSql.trim().replace(/;+\\s*$/, '');
       // Append ON CONFLICT DO UPDATE if matching primary key
       if (pgSql.includes('user_tokens')) {
         pgSql += ' ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, created_at = EXCLUDED.created_at';
