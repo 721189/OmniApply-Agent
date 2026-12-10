@@ -68,7 +68,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   
   // Pricing toggles
   const [pricingCycle, setPricingCycle] = useState<'monthly' | 'quarterly'>('monthly');
-  const [pricingCurrency, setPricingCurrency] = useState<'INR' | 'USD'>('INR');
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -894,34 +893,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             Transparent Investment in Your Career
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-4 leading-relaxed">
-            Self-serve plans with instant activation, secure Razorpay checkout (UPI & Cards), and cancellation anytime.
+            Transparent plan options in INR. Paid checkout is being prepared and is not available yet.
           </p>
 
-          {/* Pricing Controls: Currency & Cycle */}
+          {/* Pricing cycle selector — paid checkout remains unavailable until release gates pass. */}
           <div className="flex flex-wrap items-center justify-center gap-4 mt-8">
-            <div className="inline-flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs">
-              <button
-                onClick={() => setPricingCurrency('INR')}
-                className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                  pricingCurrency === 'INR'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                ₹ INR (UPI / Cards)
-              </button>
-              <button
-                onClick={() => setPricingCurrency('USD')}
-                className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                  pricingCurrency === 'USD'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                $ USD (Global)
-              </button>
-            </div>
-
             <div className="inline-flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs">
               <button
                 onClick={() => setPricingCycle('monthly')}
@@ -959,7 +935,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <h3 className="text-base font-bold text-white mb-2">Starter</h3>
               <div className="flex items-baseline gap-1 mb-2">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' ? '₹0' : '$0'}
+                  ₹0
                 </span>
                 <span className="text-xs text-slate-400">/ forever</span>
               </div>
@@ -1020,14 +996,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="flex items-baseline gap-1 mb-1">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' 
-                    ? (pricingCycle === 'monthly' ? '₹1,999' : '₹1,599') 
-                    : (pricingCycle === 'monthly' ? '$24' : '$19')}
+                  {pricingCycle === 'monthly' ? '₹1,999' : '₹4,999'}
                 </span>
-                <span className="text-xs text-slate-400">/ month</span>
+                <span className="text-xs text-slate-400">{pricingCycle === 'monthly' ? '/ month' : '/ quarter'}</span>
               </div>
               <p className="text-xs text-slate-300 mb-6 leading-relaxed">
-                Autonomous 24/7 career agent tailored to your code & GitHub.
+                Career preparation grounded in the experience and sources you choose to connect.
               </p>
               <DoodleUnderline className="w-32 h-2 text-indigo-400/80 mb-6" />
 
@@ -1075,7 +1049,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="flex items-baseline gap-1 mb-2">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' ? '₹5,999' : '$72'}
+                  ₹5,999
                 </span>
                 <span className="text-xs text-slate-400">/ quarter</span>
               </div>
