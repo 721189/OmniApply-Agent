@@ -102,3 +102,61 @@ input, textarea, select {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Shared surfaces and typography across the landing page and workspace. */
+h1, h2, h3, h4 {
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.bg-slate-950 {
+  background-color: #080f1d;
+}
+
+.bg-slate-900 {
+  background-color: #101b2c;
+}
+
+.bg-slate-800 {
+  background-color: #1b2a40;
+}
+
+.border-slate-900 {
+  border-color: rgba(100, 116, 139, 0.16);
+}
+
+.border-slate-800 {
+  border-color: var(--oa-border);
+}
+
+.text-slate-400 {
+  color: #a6b4c8;
+}
+
+.text-slate-500 {
+  color: #8292aa;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  border-color: var(--oa-border);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  border-color: rgba(129, 140, 248, 0.72);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+@media (max-width: 640px) {
+  body {
+    letter-spacing: -0.008em;
+  }
+}
