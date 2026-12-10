@@ -891,12 +891,9 @@ export async function createApp() {
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const existingJob = await db.getJob(id);
+    const existingJob = await db.getJobForUser(id, user.id);
     if (!existingJob) {
       return res.status(404).json({ error: 'Job not found' });
-    }
-    if (existingJob.userId !== user.id) {
-      return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
     }
 
     const { status, notes } = req.body || {};
@@ -1117,7 +1114,7 @@ Guidelines:
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const job = await db.getJob(id);
+    const job = await db.getJobForUser(id, user.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -1254,8 +1251,8 @@ Guidelines:
       let referencedJob: JobApplication | undefined;
       if (referencedJobId) {
         if (!user) return res.status(404).json({ error: 'Referenced job not found.' });
-        referencedJob = await db.getJob(referencedJobId);
-        if (!referencedJob || referencedJob.userId !== user.id) {
+        referencedJob = await db.getJobForUser(referencedJobId, user.id);
+        if (!referencedJob) {
           return res.status(404).json({ error: 'Referenced job not found.' });
         }
       }
