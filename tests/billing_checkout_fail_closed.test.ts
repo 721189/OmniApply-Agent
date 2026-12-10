@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createApp } from '../server/app';
 import { db } from '../server/sqlite_db';
@@ -42,6 +42,52 @@ describe('Paid checkout fail-closed contract', () => {
     });
 
     expect(response.status).toBe(401);
+  });
+
+  it('persists a server-priced order and ignores client price and owner fields', async () => {
+    const providerFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        id: 'order_provider_test_123',
+        amount: 199900,
+        currency: 'INR',
+        receipt: 'provider-receipt',
+        status: 'created',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    try {
+      const response = await fetch(`${baseUrl}/api/billing/razorpay/create-order`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          tier: 'pro',
+          cycle: 'monthly',
+          currency: 'USD',
+          amount: 1,
+          userId: 'attacker-controlled-user',
+        }),
+      });
+
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(body.amount).toBe(199900);
+      expect(body.currency).toBe('INR');
+      expect(body.orderId).toBe('order_provider_test_123');
+
+      expect(providerFetch).toHaveBeenCalledTimes(1);
+      const [, init] = providerFetch.mock.calls[0];
+      const providerBody = JSON.parse(String(init?.body));
+      expect(providerBody.amount).toBe(199900);
+      expect(providerBody.currency).toBe('INR');
+      expect(providerBody.notes.userId).not.toBe('attacker-controlled-user');
+      expect(providerBody.notes.planId).toBe('pro');
+      expect(providerBody.notes.billingCycle).toBe('monthly');
+    } finally {
+      providerFetch.mockRestore();
+    }
   });
 
   it('never creates a provider order until durable order persistence and reconciliation exist', async () => {
