@@ -29,7 +29,7 @@ export function isPubliclyRoutableAddress(address: string): boolean {
   const family = isIP(address);
   if (!family) return false;
   try {
-    return !blockedAddresses.check(address);
+    return blockedAddresses.check(address);
   } catch {
     return false;
   }
