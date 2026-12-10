@@ -9,7 +9,6 @@ import {
   Sparkles, 
   CheckCircle2, 
   AlertCircle,
-  Zap,
   Lock,
   RefreshCw
 } from 'lucide-react';
@@ -68,7 +67,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({ 
           name: name || email.split('@')[0], 
           email: email.trim(), 
-          password: password || 'demo-pass' 
+          password 
         }),
       });
       const parsed = await safeJson(res);
@@ -166,23 +165,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handlePresetSelect = (presetName: string, presetEmail: string) => {
-    setName(presetName);
-    setEmail(presetEmail);
-    const demoUser: UserAccount = {
-      id: `usr-${Date.now()}`,
-      name: presetName,
-      email: presetEmail,
-      isVerified: true,
-      title: 'Staff Full-Stack & Systems Engineer',
-      location: 'San Francisco, CA / Remote',
-      createdAt: new Date().toISOString(),
-    };
-    onAuthSuccess(demoUser, 'demo-token');
-    setSuccessMsg(`Switched to active account: ${presetName}`);
-    setTimeout(onClose, 600);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 text-white shadow-2xl shadow-indigo-500/10">
@@ -255,13 +237,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 >
                   <RefreshCw className="h-3 w-3" />
                   <span>{resendCountdown > 0 ? `Resend in ${resendCountdown}s` : 'Resend Code'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCode('123456')}
-                  className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold"
-                >
-                  Auto-Fill Demo (123456)
                 </button>
               </div>
             </div>
@@ -342,6 +317,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
                 <input
                   type="password"
+                  required
+                  minLength={6}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -382,34 +359,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </form>
         )}
-
-        {/* Fast Demo Switcher */}
-        <div className="mt-6 pt-5 border-t border-slate-800">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 mb-2.5">
-            <Zap className="h-3.5 w-3.5 text-amber-400" />
-            <span>1-Click Verified Demo Accounts:</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handlePresetSelect('Alex Chen', 'alex.chen@example.org')}
-              className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-indigo-500/60 text-left text-xs transition-colors"
-            >
-              <div className="font-semibold text-slate-200 truncate">Alex Chen</div>
-              <div className="text-[10px] text-slate-400 truncate">alex.chen@example.org</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handlePresetSelect('Alex Rivera', 'alex.rivera@devmail.io')}
-              className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-indigo-500/60 text-left text-xs transition-colors"
-            >
-              <div className="font-semibold text-slate-200 truncate">Alex Rivera</div>
-              <div className="text-[10px] text-slate-400 truncate">alex.rivera@devmail.io</div>
-            </button>
-          </div>
-        </div>
 
       </div>
     </div>

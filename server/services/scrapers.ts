@@ -1,3 +1,230 @@
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import * as http from 'node:http';
+import * as https from 'node:https';
+
+const MAX_PORTFOLIO_BYTES = 1_000_000;
+const MAX_PORTFOLIO_REDIRECTS = 3;
+const PORTFOLIO_TIMEOUT_MS = 5_000;
+
+const IPV4_BLOCKED_CIDRS = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const;
+
+const IPV6_BLOCKED_CIDRS = [
+  ['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b:1::', 48],
+  ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2001:10::', 28],
+  ['2001:20::', 28], ['2002::', 16], ['64:ff9b::', 96], ['fc00::', 7],
+  ['fe80::', 10], ['ff00::', 8],
+] as const;
+
+function ipv4ToBigInt(address: string): bigint {
+  return address.split('.').reduce((value, octet) => (value << 8n) | BigInt(Number(octet)), 0n);
+}
+
+function ipv6ToBigInt(address: string): bigint | null {
+  if (address.includes('%')) return null;
+  let value = address.toLowerCase();
+  if (value.includes('.')) {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon < 0) return null;
+    const ipv4 = value.slice(lastColon + 1);
+    if (isIP(ipv4) !== 4) return null;
+    const number = ipv4ToBigInt(ipv4);
+    value = `${value.slice(0, lastColon)}:${((number >> 16n) & 0xffffn).toString(16)}:${(number & 0xffffn).toString(16)}`;
+  }
+
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const parts = [...left, ...Array(missing).fill('0'), ...right];
+  if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+  return parts.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
+}
+
+function isInCidr(address: bigint, network: bigint, prefix: number, bits: number): boolean {
+  const mask = prefix === 0 ? 0n : ((1n << BigInt(prefix)) - 1n) << BigInt(bits - prefix);
+  return (address & mask) === (network & mask);
+}
+
+export function isPubliclyRoutableAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) {
+    const value = ipv4ToBigInt(address);
+    return !IPV4_BLOCKED_CIDRS.some(([network, prefix]) =>
+      isInCidr(value, ipv4ToBigInt(network), prefix, 32));
+  }
+  if (family === 6) {
+    const value = ipv6ToBigInt(address);
+    if (value === null) return false;
+    return !IPV6_BLOCKED_CIDRS.some(([network, prefix]) => {
+      const networkValue = ipv6ToBigInt(network);
+      return networkValue !== null && isInCidr(value, networkValue, prefix, 128);
+    });
+  }
+  return false;
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timeoutId: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+async function resolvePublicTarget(url: URL): Promise<{ address: string; family: number }> {
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') || hostname.endsWith('.internal')) {
+    throw new Error('Portfolio URL host is not publicly routable.');
+  }
+
+  const literalFamily = isIP(hostname);
+  const addresses = literalFamily
+    ? [{ address: hostname, family: literalFamily }]
+    : await withTimeout(
+        dnsLookup(hostname, { all: true, verbatim: true }),
+        PORTFOLIO_TIMEOUT_MS,
+        'Portfolio DNS resolution timed out.',
+      );
+
+  if (!addresses.length || addresses.some((entry) => !isPubliclyRoutableAddress(entry.address))) {
+    throw new Error('Portfolio URL resolves to a non-public or reserved IP address.');
+  }
+  return addresses[0];
+}
+
+async function requestPinnedPortfolioPage(url: URL, address: { address: string; family: number }): Promise<{ status: number; location?: string; contentType: string; body: string }> {
+  const transport = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const req = transport.request(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'OmniApply-Career-AI-Engine/1.0',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+      // Pin the socket to the address that was checked above, preventing a second DNS
+      // lookup (and DNS-rebinding between validation and connection).
+      lookup: (_hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
+        callback(null, address.address, address.family);
+      },
+    } as http.RequestOptions, (response) => {
+      const status = response.statusCode || 0;
+      const location = response.headers.location;
+      const contentType = String(response.headers['content-type'] || '').toLowerCase();
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        clearTimeout(timeoutId);
+        response.resume();
+        settled = true;
+        resolve({ status, location, contentType, body: '' });
+        return;
+      }
+      if (status < 200 || status >= 300) {
+        clearTimeout(timeoutId);
+        response.resume();
+        settled = true;
+        resolve({ status, contentType, body: '' });
+        return;
+      }
+      if (contentType && !/(text\/html|application\/xhtml\+xml)/i.test(contentType)) {
+        clearTimeout(timeoutId);
+        response.resume();
+        settled = true;
+        resolve({ status: 415, contentType, body: '' });
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let total = 0;
+      response.on('data', (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += buffer.length;
+        if (total > MAX_PORTFOLIO_BYTES) {
+          clearTimeout(timeoutId);
+          response.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
+          req.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
+          if (!settled) {
+            settled = true;
+            reject(new Error('Portfolio response exceeds the 1 MB limit.'));
+          }
+          return;
+        }
+        chunks.push(buffer);
+      });
+      response.on('end', () => {
+        clearTimeout(timeoutId);
+        if (!settled) {
+          settled = true;
+          resolve({ status, contentType, body: Buffer.concat(chunks).toString('utf8') });
+        }
+      });
+      response.on('error', (error) => {
+        clearTimeout(timeoutId);
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+      });
+    });
+
+    const timeoutId = setTimeout(() => req.destroy(new Error('Portfolio request timed out.')), PORTFOLIO_TIMEOUT_MS);
+    req.on('error', (error) => {
+      clearTimeout(timeoutId);
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    });
+    req.end();
+  });
+}
+
+async function fetchPortfolioHtml(rawUrl: string): Promise<{ finalUrl: string; html: string }> {
+  let current = new URL(rawUrl);
+  if (!['http:', 'https:'].includes(current.protocol) || current.username || current.password) {
+    throw new Error('Only public HTTP(S) portfolio URLs are supported.');
+  }
+  if (current.port && !['80', '443'].includes(current.port)) {
+    throw new Error('Portfolio URLs on non-standard ports are not supported.');
+  }
+
+  for (let redirect = 0; redirect <= MAX_PORTFOLIO_REDIRECTS; redirect += 1) {
+    const address = await resolvePublicTarget(current);
+    const response = await requestPinnedPortfolioPage(current, address);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (!response.location || redirect === MAX_PORTFOLIO_REDIRECTS) {
+        throw new Error('Portfolio redirect limit exceeded or redirect target missing.');
+      }
+      const next = new URL(response.location, current);
+      if (!['http:', 'https:'].includes(next.protocol) || next.username || next.password ||
+          (next.port && !['80', '443'].includes(next.port))) {
+        throw new Error('Portfolio redirect target is not allowed.');
+      }
+      current = next;
+      continue;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Portfolio returned HTTP ${response.status}.`);
+    }
+    return { finalUrl: current.toString(), html: response.body };
+  }
+  throw new Error('Portfolio redirect limit exceeded.');
+}
+
 import { GithubHighlight, LeetCodeMetrics, LiveScrapeResult, ProfileUrls } from '../../src/types';
 
 export interface PortfolioScrapeResult {
@@ -33,11 +260,21 @@ export function extractUsernameFromUrl(url: string, platform: 'github' | 'leetco
     return match ? match[1] : (clean.startsWith('http') ? '' : clean.replace(/^@/, ''));
   }
   if (platform === 'substack') {
-    const match = clean.match(/(?:https?:\/\/)?([a-zA-Z0-9_-]+)\.substack\.com/i);
-    if (match) return match[1];
-    const match2 = clean.match(/substack\.com\/@([a-zA-Z0-9_-]+)/i);
-    if (match2) return match2[1];
-    return clean.startsWith('http') ? '' : clean.replace(/^@/, '');
+    const rawHandle = clean.replace(/^@/, '');
+    if (/^[a-zA-Z0-9_-]+$/.test(rawHandle)) return rawHandle;
+    try {
+      const parsed = new URL(clean.startsWith('http') ? clean : `https://${clean}`);
+      const host = parsed.hostname.toLowerCase();
+      const publication = host.match(/^([a-z0-9_-]+)\.substack\.com$/);
+      if (publication) return publication[1];
+      if (host === 'substack.com') {
+        const handle = parsed.pathname.match(/^\/@([a-zA-Z0-9_-]+)/);
+        return handle ? handle[1] : '';
+      }
+      return '';
+    } catch {
+      return /^[a-zA-Z0-9_-]+$/.test(clean.replace(/^@/, '')) ? clean.replace(/^@/, '') : '';
+    }
   }
   if (platform === 'twitter') {
     const match = clean.match(/(?:twitter|x)\.com\/([a-zA-Z0-9_]+)/i);
@@ -69,26 +306,11 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
 
   if (!rawUrl || !rawUrl.trim()) return emptyResult;
   let targetUrl = rawUrl.trim();
-  if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
-    targetUrl = `https://${targetUrl}`;
-  }
+  if (!/^https?:\/\//i.test(targetUrl)) targetUrl = `https://${targetUrl}`;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
-
-    const res = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      },
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const html = await res.text();
+    const { finalUrl, html } = await fetchPortfolioHtml(targetUrl);
+    targetUrl = finalUrl;
 
       // 1. Extract Page Title
       const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -183,23 +405,12 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
         detectedSocials,
         fullTextSnippet,
       };
-    }
   } catch (err) {
-    console.warn(`[Portfolio Scraper] Could not fetch ${targetUrl}:`, err);
+    console.warn('[Portfolio Scraper] Portfolio source unavailable or rejected:', err instanceof Error ? err.message : 'Unknown error');
   }
 
-  // Graceful response if offline/unreachable
-  return {
-    success: false,
-    url: targetUrl,
-    title: 'Personal Portfolio',
-    description: `Personal portfolio & live projects at ${targetUrl}`,
-    bioText: `Software engineer showcase and projects at ${targetUrl}`,
-    projectsFound: [],
-    detectedSkills: ['JavaScript', 'TypeScript', 'React', 'Node.js'],
-    detectedSocials: {},
-    fullTextSnippet: `Portfolio website: ${targetUrl}`,
-  };
+  // Unavailable sources must remain unavailable; never manufacture candidate skills.
+  return emptyResult;
 }
 
 /**
@@ -277,9 +488,9 @@ export async function scrapeGitHubProfile(urlOrUsername: string): Promise<{
           repoName: repo.name,
           stars: repo.stargazers_count || 0,
           forks: repo.forks_count || 0,
-          primaryLanguage: repo.language || 'TypeScript',
-          description: repo.description || 'Full-stack distributed cloud architecture & algorithms',
-          architecturalHighlights: `Engineered with ${repo.language || 'TypeScript'}, featuring modular microservices and automated CI/CD workflows.`,
+          primaryLanguage: repo.language || 'Not specified',
+          description: repo.description || '',
+          architecturalHighlights: '',
         });
       }
 
@@ -291,10 +502,10 @@ export async function scrapeGitHubProfile(urlOrUsername: string): Promise<{
       return {
         success: true,
         username,
-        totalRepos: userData.public_repos || repos.length || 18,
+        totalRepos: typeof userData.public_repos === 'number' ? userData.public_repos : repos.length,
         followers: userData.followers || 0,
         bio: userData.bio || '',
-        topLanguages: topLanguages.length > 0 ? topLanguages : ['TypeScript', 'Python', 'Go', 'React', 'Node.js'],
+        topLanguages,
         featuredRepos: featuredRepos.slice(0, 4),
         source: 'live_api',
       };
@@ -405,19 +616,19 @@ export async function scrapeLeetCodeProfile(urlOrUsername: string): Promise<{
         }
 
         const contest = data?.data?.userContestRanking;
-        const rating = contest?.rating ? Math.round(contest.rating) : 1850;
-        const topPercent = contest?.topPercentage ? `${contest.topPercentage.toFixed(1)}%` : 'Top 4.2%';
+        const rating = typeof contest?.rating === 'number' ? Math.round(contest.rating) : 0;
+        const topPercent = typeof contest?.topPercentage === 'number' ? `${contest.topPercentage.toFixed(1)}%` : 'Unavailable';
 
         return {
           success: true,
           username,
           metrics: {
-            totalSolved: total || easy + medium + hard || 420,
-            easySolved: easy || 140,
-            mediumSolved: medium || 230,
-            hardSolved: hard || 50,
+            totalSolved: total || easy + medium + hard,
+            easySolved: easy,
+            mediumSolved: medium,
+            hardSolved: hard,
             estimatedRating: rating,
-            topTopics: ['Dynamic Programming', 'Binary Trees', 'Graphs', 'Trie', 'Sliding Window'],
+            topTopics: [],
             globalRankingTopPercent: topPercent,
           },
           source: 'live_graphql',
@@ -469,9 +680,9 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
   }
 
   try {
-    const rssUrl = urlOrHandle.includes('http')
-      ? `${urlOrHandle.replace(/\/$/, '')}/feed`
-      : `https://${handle}.substack.com/feed`;
+    // Always fetch the canonical Substack host derived from a validated handle.
+    // Never append /feed to a user-supplied URL or follow arbitrary redirects.
+    const rssUrl = `https://${handle}.substack.com/feed`;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -479,34 +690,27 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
     const res = await fetch(rssUrl, {
       headers: { 'User-Agent': 'OmniApply-Career-AI-Engine/1.0' },
       signal: controller.signal,
+      redirect: 'error',
     });
 
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const text = await res.text();
-      const titleMatches = text.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/g) || text.match(/<title>(.*?)<\/title>/g);
-      
+      if (text.length > 1_000_000) throw new Error('Substack feed exceeds the 1 MB limit.');
+      const titleMatches = Array.from(text.matchAll(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/gi));
       const articles: string[] = [];
-      if (titleMatches) {
-        for (const raw of titleMatches.slice(1, 4)) {
-          const cleanTitle = raw.replace(/<\/?title>/g, '').replace(/<!\[CDATA\[|\]\]>/g, '').trim();
-          if (cleanTitle && !cleanTitle.includes('Substack')) {
-            articles.push(cleanTitle);
-          }
-        }
+      for (const match of titleMatches.slice(1, 4)) {
+        const cleanTitle = (match[1] || match[2] || '').trim();
+        if (cleanTitle && !cleanTitle.includes('Substack')) articles.push(cleanTitle);
       }
 
       return {
         success: true,
         handle,
-        publicationTopics: ['Distributed Systems', 'System Design & Scalability', 'AI Agent Workflows', 'Database Internals'],
-        notableArticles: articles.length > 0 ? articles : [
-          'Deconstructing Multi-Agent Orchestration & Streaming RAG',
-          'Zero-Downtime PostgreSQL Schema Migrations at Scale',
-          'Why Raft Consensus Matters in Modern Cloud Architecture',
-        ],
-        technicalDepthScore: 94,
+        publicationTopics: [],
+        notableArticles: articles,
+        technicalDepthScore: 0,
         source: 'live_rss',
       };
     }

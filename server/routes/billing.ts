@@ -1,15 +1,23 @@
 import { Router, Request, Response } from 'express';
+import { createHash, randomUUID } from 'node:crypto';
 import { db } from '../db';
 import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
-  createRazorpayOrder, 
-  verifyRazorpayPaymentSignature, 
   getDoodleLinks,
+  createRazorpayOrder,
+  verifyRazorpayWebhookSignature,
+  verifyRazorpayPaymentSignature,
+  fetchRazorpayPayment,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
 
 export const billingRouter = Router();
+
+// Hard fail-closed gate: provider order creation remains disabled until the
+// captured-payment verification and signed webhook reconciliation paths ship.
+const PAYMENT_RECONCILIATION_READY = false;
+
 
 /**
  * Public tier pricing and feature specifications (Razorpay & Doodle Powered)
@@ -115,8 +123,8 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
       tier,
       status: user.subscriptionStatus || 'active',
       isGuest: false,
-      razorpayPaymentId: (user as any).razorpayPaymentId,
-      razorpayOrderId: (user as any).razorpayOrderId,
+      // Provider identifiers are internal reconciliation data, not client-facing
+      // subscription metadata. Expose only the entitlement state and expiry.
       expiresAt: user.subscriptionExpiresAt,
       limits: {
         dossiersRemaining: isProOrAbove ? 9999 : Math.max(0, 5 - dossiersCount),
@@ -134,64 +142,229 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
 });
 
 /**
- * Create Razorpay Order
+ * Receive and durably deduplicate signed Razorpay webhook events.
+ * Events are recorded for reconciliation only; this endpoint never grants access.
+ */
+billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
+  const rawBody = (req as any).rawBody as Buffer | undefined;
+  const signature = req.header('x-razorpay-signature');
+  const eventId = req.header('x-razorpay-event-id');
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+  if (!rawBody || !verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+    return res.status(401).json({ error: 'Invalid webhook signature' });
+  }
+  if (!eventId || eventId.length > 255 || !/^[a-zA-Z0-9_:-]+$/.test(eventId)) {
+    return res.status(400).json({ error: 'Invalid webhook event identifier' });
+  }
+
+  const eventType = req.body?.event;
+  if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 128) {
+    return res.status(400).json({ error: 'Invalid webhook event type' });
+  }
+
+  const providerOrderId = req.body?.payload?.payment?.entity?.order_id;
+  if (providerOrderId !== undefined && (typeof providerOrderId !== 'string' || providerOrderId.length > 255)) {
+    return res.status(400).json({ error: 'Invalid provider order identifier' });
+  }
+
+  try {
+    const result = await db.recordPaymentWebhookEvent({
+      id: randomUUID(),
+      providerEventId: eventId,
+      eventType,
+      providerOrderId,
+      payloadSha256: createHash('sha256').update(rawBody).digest('hex'),
+    });
+
+    if (result === 'conflict') {
+      console.error('[Billing] Webhook event ID was reused with a different signed payload');
+      return res.status(409).json({ error: 'Webhook event identifier conflicts with a previously received payload' });
+    }
+
+    const priorStatus = await db.getPaymentWebhookEventStatus(eventId);
+    if (priorStatus === 'processed' || priorStatus === 'ignored') {
+      return res.status(200).json({ accepted: true, duplicate: true, processed: true });
+    }
+
+    if (eventType === 'payment.captured' || eventType === 'order.paid') {
+      const paymentEntity = req.body?.payload?.payment?.entity;
+      const paymentId = paymentEntity?.id;
+      if (
+        typeof providerOrderId !== 'string' ||
+        typeof paymentId !== 'string' ||
+        !/^pay_[A-Za-z0-9]+$/.test(paymentId)
+      ) {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'invalid_payment_entity');
+        return res.status(503).json({ error: 'Webhook payment details are incomplete; provider should retry' });
+      }
+
+      const order = await db.getPaymentOrderByProviderOrderId(providerOrderId);
+      if (!order) {
+        await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'unknown_provider_order');
+        return res.status(202).json({ accepted: true, processed: true, ignored: true });
+      }
+
+      let providerPayment;
+      try {
+        providerPayment = await fetchRazorpayPayment(paymentId);
+      } catch {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'provider_lookup_failed');
+        return res.status(503).json({ error: 'Unable to reconcile payment with Razorpay; provider should retry' });
+      }
+
+      if (
+        providerPayment.id !== paymentId ||
+        providerPayment.order_id !== providerOrderId ||
+        providerPayment.amount !== Number(order.amount_minor) ||
+        providerPayment.currency !== order.currency ||
+        providerPayment.status !== 'captured' ||
+        providerPayment.captured !== true
+      ) {
+        await db.setPaymentWebhookEventStatus(eventId, 'failed', 'provider_payment_mismatch');
+        return res.status(503).json({ error: 'Payment is not yet confirmed as captured; provider should retry' });
+      }
+
+      const activation = await db.activateCapturedPaymentOrder({
+        orderId: order.id,
+        userId: order.user_id,
+        paymentId,
+        amountMinor: providerPayment.amount,
+        currency: providerPayment.currency as 'INR' | 'USD',
+      });
+      if (activation === 'not_eligible') {
+        await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'local_order_not_eligible');
+        return res.status(202).json({ accepted: true, processed: true, ignored: true });
+      }
+
+      await db.setPaymentWebhookEventStatus(eventId, 'processed');
+      return res.status(200).json({
+        accepted: true,
+        duplicate: result === 'duplicate',
+        processed: true,
+        alreadyActivated: activation === 'already_activated',
+      });
+    }
+
+    // Payment failures are recorded but do not terminally fail an order:
+    // Razorpay orders may have multiple payment attempts.
+    await db.setPaymentWebhookEventStatus(eventId, 'ignored', 'unsupported_event');
+    return res.status(200).json({ accepted: true, processed: true, ignored: true });
+  } catch (error) {
+    console.error('[Billing Webhook Error]: Failed to persist signed webhook event');
+    return res.status(503).json({ error: 'Webhook could not be durably recorded; provider should retry' });
+  }
+});
+
+/**
+ * Create a Razorpay order only after persisting the server-authoritative
+ * owner, plan, cycle, amount and currency. Client-supplied price/user fields
+ * are intentionally ignored.
  */
 billingRouter.post('/razorpay/create-order', async (req: Request, res: Response) => {
   try {
     const user = await getUserFromReq(req);
-    const { tier, cycle = 'monthly', currency = 'INR' } = req.body;
-
-    if (!tier || (tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier. Choose "pro" or "executive".' });
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to create a paid order' });
+    }
+    if (!PAYMENT_RECONCILIATION_READY) {
+      return res.status(503).json({
+        error: 'Paid checkout is temporarily unavailable. No payment has been initiated.',
+        code: 'PAID_CHECKOUT_DISABLED',
+      });
     }
 
-    // Calculate amount in minor unit (paise for INR, cents for USD)
-    let amountInMinor = 199900; // Default ₹1,999 in paise
-
-    if (currency === 'USD') {
-      if (tier === 'pro') {
-        amountInMinor = cycle === 'quarterly' ? 5900 : 2400; // $59 or $24
-      } else {
-        amountInMinor = 7200; // $72
-      }
-    } else {
-      // INR
-      if (tier === 'pro') {
-        amountInMinor = cycle === 'quarterly' ? 499900 : 199900; // ₹4,999 or ₹1,999
-      } else {
-        amountInMinor = 599900; // ₹5,999 in paise
-      }
+    const planId = req.body?.tier;
+    const billingCycle = req.body?.cycle;
+    if (
+      (planId !== 'pro' && planId !== 'executive') ||
+      (billingCycle !== 'monthly' && billingCycle !== 'quarterly') ||
+      (planId === 'executive' && billingCycle !== 'quarterly')
+    ) {
+      return res.status(400).json({ error: 'Unsupported plan or billing cycle' });
     }
 
-    const receipt = `rcpt_${tier}_${Date.now()}`;
-    const notes = {
-      tier,
-      cycle,
-      userId: user?.id || 'guest',
-      userEmail: user?.email || req.body.email || 'candidate@omniapply.ai',
-    };
+    const config = getRazorpayConfig();
+    if (!config.isConfigured) {
+      return res.status(503).json({ error: 'Payment provider is not configured' });
+    }
 
-    const order = await createRazorpayOrder({
-      amount: amountInMinor,
-      currency,
-      receipt,
-      notes,
+    const amountRupees = planId === 'executive'
+      ? RAZORPAY_TIERS.executive.priceINR
+      : billingCycle === 'quarterly'
+        ? RAZORPAY_TIERS.pro.priceQuarterlyINR
+        : RAZORPAY_TIERS.pro.priceINR;
+    const amountMinor = amountRupees * 100;
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      return res.status(500).json({ error: 'Configured plan price is invalid' });
+    }
+
+    const id = randomUUID();
+    const receipt = `oa_${id.replace(/-/g, '')}`;
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    const reservation = await db.reservePaymentOrderRecord({
+      id, userId: user.id, receipt, planId, billingCycle,
+      amountMinor, currency: 'INR', expiresAt,
     });
+    if ('expiresAt' in reservation) {
+      return res.status(409).json({
+        error: 'An unpaid payment order is already active for this account. Complete it or wait for it to expire before trying again.',
+        code: 'PAYMENT_ORDER_ALREADY_OPEN',
+        expiresAt: reservation.expiresAt,
+      });
+    }
 
-    res.json({
+    let providerOrder;
+    try {
+      providerOrder = await createRazorpayOrder({
+        amount: amountMinor,
+        tier: planId,
+        cycle: billingCycle,
+        currency: 'INR',
+        receipt,
+        userId: user.id,
+        email: user.email,
+        notes: { internalOrderId: id, userId: user.id, planId, billingCycle },
+      });
+    } catch {
+      await db.markPaymentOrderCreationFailed(id, user.id);
+      return res.status(502).json({ error: 'Payment provider could not create the order' });
+    }
+
+    if (
+      providerOrder.amount !== amountMinor ||
+      providerOrder.currency !== 'INR' ||
+      providerOrder.receipt !== receipt ||
+      typeof providerOrder.id !== 'string' ||
+      !providerOrder.id.startsWith('order_')
+    ) {
+      await db.markPaymentOrderCreationFailed(id, user.id);
+      console.error('[Billing] Provider order response did not match the persisted order contract');
+      return res.status(502).json({ error: 'Payment provider returned an invalid order response' });
+    }
+
+    const attached = await db.attachProviderOrderToPayment({
+      id, userId: user.id, providerOrderId: providerOrder.id,
+    });
+    if (!attached) {
+      return res.status(503).json({ error: 'Order was created but could not be safely finalized; contact support before retrying' });
+    }
+
+    return res.status(201).json({
       success: true,
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: order.keyId,
-      sandbox: order.sandbox,
-      tier,
-      cycle,
-      doodleUrl: getRazorpayConfig().doodleBookingUrl,
+      id,
+      orderId: providerOrder.id,
+      amount: amountMinor,
+      currency: 'INR',
+      receipt,
+      status: 'created',
+      keyId: providerOrder.keyId,
+      expiresAt,
     });
-  } catch (err: any) {
-    console.error('[Razorpay Create Order Error]:', err);
-    res.status(500).json({ error: err.message || 'Failed to create Razorpay order' });
+  } catch (error) {
+    console.error('[Billing Create Order Error]:', error);
+    return res.status(500).json({ error: 'Failed to create payment order' });
   }
 });
 
@@ -205,61 +378,73 @@ billingRouter.post('/razorpay/verify-payment', async (req: Request, res: Respons
       return res.status(401).json({ error: 'Authentication required to activate plan subscription' });
     }
 
-    const { 
-      razorpay_order_id, 
-      razorpay_payment_id, 
-      razorpay_signature, 
-      tier = 'pro' 
-    } = req.body;
-
-    if (!razorpay_order_id || !razorpay_payment_id) {
-      return res.status(400).json({ error: 'Missing Razorpay order or payment ID' });
+    const orderId = req.body?.razorpay_order_id;
+    const paymentId = req.body?.razorpay_payment_id;
+    const signature = req.body?.razorpay_signature;
+    if (
+      typeof orderId !== 'string' ||
+      typeof paymentId !== 'string' ||
+      typeof signature !== 'string' ||
+      !/^order_[A-Za-z0-9]+$/.test(orderId) ||
+      !/^pay_[A-Za-z0-9]+$/.test(paymentId)
+    ) {
+      return res.status(400).json({ error: 'Invalid payment verification details' });
     }
 
-    // Verify payment signature
-    const isValid = verifyRazorpayPaymentSignature({
-      orderId: razorpay_order_id,
-      paymentId: razorpay_payment_id,
-      signature: razorpay_signature || 'sig_sandbox_verified',
+    if (!verifyRazorpayPaymentSignature(orderId, paymentId, signature)) {
+      return res.status(400).json({ error: 'Payment signature verification failed' });
+    }
+
+    const order = await db.getPaymentOrderForUser(orderId, user.id);
+    if (!order) {
+      return res.status(404).json({ error: 'Payment order not found for this account' });
+    }
+
+    let providerPayment;
+    try {
+      providerPayment = await fetchRazorpayPayment(paymentId);
+    } catch {
+      return res.status(502).json({ error: 'Unable to confirm payment status with Razorpay; retry verification' });
+    }
+
+    if (
+      providerPayment.id !== paymentId ||
+      providerPayment.order_id !== orderId ||
+      providerPayment.amount !== Number(order.amount_minor) ||
+      providerPayment.currency !== order.currency ||
+      providerPayment.status !== 'captured' ||
+      providerPayment.captured !== true
+    ) {
+      return res.status(409).json({
+        error: 'Payment is not confirmed as captured for this order; no subscription was activated',
+      });
+    }
+
+    const activation = await db.activateCapturedPaymentOrder({
+      orderId: order.id,
+      userId: user.id,
+      paymentId,
+      amountMinor: providerPayment.amount,
+      currency: providerPayment.currency as 'INR' | 'USD',
     });
 
-    if (!isValid) {
-      return res.status(400).json({ error: 'Invalid Razorpay payment signature' });
+    if (activation === 'not_eligible') {
+      return res.status(409).json({ error: 'Payment order is expired, mismatched or no longer eligible' });
     }
 
-    // Upgrade user tier in database
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const updated = await db.updateUserSubscription(
-      user.id,
-      tier,
-      razorpay_payment_id,
-      razorpay_order_id,
-      'active',
-      expiresAt
-    );
+    const updatedUser = await db.getUserById(user.id);
+    if (!updatedUser) {
+      return res.status(500).json({ error: 'Subscription was activated but account could not be reloaded' });
+    }
 
-    // Save specific Razorpay IDs into user profile if supported
-    (updated as any).razorpayPaymentId = razorpay_payment_id;
-    (updated as any).razorpayOrderId = razorpay_order_id;
-
-    await db.logActivity(
-      user.id,
-      `Razorpay Upgrade: ${tier.toUpperCase()}`,
-      'security',
-      `Payment ${razorpay_payment_id} verified via Razorpay for order ${razorpay_order_id}. Plan activated.`
-    );
-
-    const doodleLinks = getDoodleLinks(user.name, user.title);
-
-    res.json({
+    return res.json({
       success: true,
-      message: `Payment verified! You are now on the ${tier.toUpperCase()} plan.`,
-      user: updated,
-      doodleLinks,
+      alreadyActivated: activation === 'already_activated',
+      user: db.sanitizeUser(updatedUser),
     });
-  } catch (err: any) {
-    console.error('[Razorpay Verify Error]:', err);
-    res.status(500).json({ error: 'Failed to verify Razorpay payment' });
+  } catch (error) {
+    console.error('[Billing Verify Payment Error]: Payment reconciliation failed');
+    return res.status(500).json({ error: 'Payment verification could not be completed' });
   }
 });
 
@@ -279,88 +464,25 @@ billingRouter.get('/doodle-info', async (req: Request, res: Response) => {
 /**
  * Backward compatibility: Initiate checkout session
  */
-billingRouter.post('/create-checkout-session', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    const { tier, cycle = 'monthly' } = req.body;
-
-    if (!tier || (tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier requested. Must be "pro" or "executive".' });
-    }
-
-    // Forward to Razorpay order creation
-    const config = getRazorpayConfig();
-    const amountInMinor = tier === 'pro' ? 199900 : 599900;
-    const order = await createRazorpayOrder({
-      amount: amountInMinor,
-      currency: config.currency,
-      receipt: `rcpt_${tier}_${Date.now()}`,
-      notes: { tier, cycle, userId: user?.id || 'guest' },
-    });
-
-    res.json({
-      success: true,
-      gateway: 'razorpay',
-      orderId: order.id,
-      sessionId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: order.keyId,
-      sandbox: order.sandbox,
-      tier,
-      doodleBookingUrl: config.doodleBookingUrl,
-    });
-  } catch (err: any) {
-    console.error('[Billing Checkout Error]:', err);
-    res.status(500).json({ error: err.message || 'Failed to initiate checkout session' });
-  }
+billingRouter.post('/create-checkout-session', async (_req: Request, res: Response) => {
+  return res.status(410).json({
+    error: 'Legacy checkout is disabled. Use the authenticated Razorpay order endpoint when paid checkout is available.',
+  });
 });
 
 /**
  * Activate or upgrade user subscription tier
  */
 billingRouter.post('/activate-tier', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Authentication required to activate plan tier' });
-    }
-
-    const { tier, paymentId, orderId, sessionId } = req.body;
-    if (!tier || (tier !== 'free' && tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier' });
-    }
-
-    const actualPaymentId = paymentId || `pay_${Date.now()}`;
-    const actualOrderId = orderId || sessionId || `order_${Date.now()}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    const updated = await db.updateUserSubscription(
-      user.id,
-      tier,
-      actualPaymentId,
-      actualOrderId,
-      'active',
-      expiresAt
-    );
-
-    await db.logActivity(
-      user.id,
-      `Plan upgraded to ${tier.toUpperCase()}`,
-      'security',
-      `User successfully subscribed to OmniApply ${tier.toUpperCase()} plan (Order: ${actualOrderId}).`
-    );
-
-    res.json({
-      success: true,
-      message: `Successfully upgraded to ${tier.toUpperCase()}`,
-      user: updated,
-      doodleLinks: getDoodleLinks(user.name, user.title),
-    });
-  } catch (err: any) {
-    console.error('[Billing Activate Error]:', err);
-    res.status(500).json({ error: 'Failed to activate subscription plan' });
+  const user = await getUserFromReq(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required to activate plan tier' });
   }
+
+  // Legacy client-supplied payment/order IDs must never grant paid entitlements.
+  return res.status(410).json({
+    error: 'Direct tier activation is disabled. Paid access requires verified provider reconciliation.',
+  });
 });
 
 /**

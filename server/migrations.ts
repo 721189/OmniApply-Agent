@@ -236,9 +236,96 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `ALTER TABLE users ADD COLUMN subscription_expires_at TEXT`,
     ],
   },
+  {
+    version: 5,
+    name: '005_durable_payment_ledger',
+    pgUp: `
+      CREATE TABLE IF NOT EXISTS payment_orders (
+        id UUID PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider VARCHAR(32) NOT NULL CHECK (provider = 'razorpay'),
+        provider_order_id VARCHAR(255) UNIQUE,
+        receipt VARCHAR(64) NOT NULL UNIQUE,
+        plan_id VARCHAR(64) NOT NULL CHECK (plan_id IN ('pro', 'executive')),
+        billing_cycle VARCHAR(16) NOT NULL CHECK (billing_cycle IN ('monthly', 'quarterly')),
+        amount_minor BIGINT NOT NULL CHECK (amount_minor > 0),
+        currency VARCHAR(3) NOT NULL CHECK (currency IN ('INR', 'USD')),
+        status VARCHAR(24) NOT NULL CHECK (status IN ('creating', 'created', 'authorized', 'captured', 'failed', 'expired', 'refunded', 'disputed')),
+        provider_payment_id VARCHAR(255) UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        captured_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_payment_orders_user_created ON payment_orders(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_payment_orders_status_expiry ON payment_orders(status, expires_at);
+      CREATE TABLE IF NOT EXISTS payment_webhook_events (
+        id UUID PRIMARY KEY,
+        provider VARCHAR(32) NOT NULL CHECK (provider = 'razorpay'),
+        provider_event_id VARCHAR(255) NOT NULL UNIQUE,
+        event_type VARCHAR(128) NOT NULL,
+        payment_order_id UUID REFERENCES payment_orders(id) ON DELETE SET NULL,
+        payload_sha256 CHAR(64) NOT NULL,
+        processing_status VARCHAR(24) NOT NULL CHECK (processing_status IN ('received', 'processed', 'ignored', 'failed')),
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        processed_at TIMESTAMPTZ,
+        failure_code VARCHAR(64)
+      );
+      CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_webhook_events(payment_order_id, received_at DESC);
+    `,
+    sqliteUp: [
+      `CREATE TABLE IF NOT EXISTS payment_orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL CHECK (provider = 'razorpay'),
+        provider_order_id TEXT UNIQUE,
+        receipt TEXT NOT NULL UNIQUE,
+        plan_id TEXT NOT NULL CHECK (plan_id IN ('pro', 'executive')),
+        billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'quarterly')),
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+        currency TEXT NOT NULL CHECK (currency IN ('INR', 'USD')),
+        status TEXT NOT NULL CHECK (status IN ('creating', 'created', 'authorized', 'captured', 'failed', 'expired', 'refunded', 'disputed')),
+        provider_payment_id TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT NOT NULL,
+        captured_at TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_payment_orders_user_created ON payment_orders(user_id, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_payment_orders_status_expiry ON payment_orders(status, expires_at)`,
+      `CREATE TABLE IF NOT EXISTS payment_webhook_events (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK (provider = 'razorpay'),
+        provider_event_id TEXT NOT NULL UNIQUE,
+        event_type TEXT NOT NULL,
+        payment_order_id TEXT REFERENCES payment_orders(id) ON DELETE SET NULL,
+        payload_sha256 TEXT NOT NULL,
+        processing_status TEXT NOT NULL CHECK (processing_status IN ('received', 'processed', 'ignored', 'failed')),
+        received_at TEXT NOT NULL DEFAULT (datetime('now')),
+        processed_at TEXT,
+        failure_code TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_payment_events_order ON payment_webhook_events(payment_order_id, received_at DESC)`,
+    ],
+  },
+  {
+    version: 6,
+    name: '006_subscription_payment_provenance',
+    pgUp: `
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS subscription_payment_order_id UUID
+        REFERENCES payment_orders(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order
+        ON users(subscription_payment_order_id);
+    `,
+    sqliteUp: [
+      `ALTER TABLE users ADD COLUMN subscription_payment_order_id TEXT REFERENCES payment_orders(id) ON DELETE SET NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order ON users(subscription_payment_order_id)`,
+    ],
+  },
 ];
 
-/**
+ /**
  * Executes migrations for PostgreSQL with transactional integrity and version tracking.
  */
 export async function runPgMigrations(pool: Pool): Promise<MigrationRecord[]> {
@@ -316,7 +403,13 @@ export function runSqliteMigrations(db: SqlJsDatabase): MigrationRecord[] {
         try {
           db.run(statement);
         } catch (e: any) {
-          // Column or table might already exist
+          // Older migrations contain legacy ALTER TABLE statements that may
+          // already have been applied outside version tracking. New durable
+          // payment migrations must fail closed instead of recording a partial
+          // schema as successfully applied.
+          if (mig.version >= 5) {
+            throw new Error(`Failed to apply SQLite migration v${mig.version} (${mig.name}): ${e?.message || e}`);
+          }
           console.info(`[Migrations] SQLite statement notice in v${mig.version}:`, e?.message || e);
         }
       }

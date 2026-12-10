@@ -12,7 +12,6 @@ export interface EmailSendResult {
   messageId?: string;
   error?: string;
   sandboxNotice?: string;
-  devCode?: string;
 }
 
 export async function sendVerificationEmail(
@@ -87,7 +86,7 @@ export async function sendVerificationEmail(
         );
 
         if (isSandboxNotice) {
-          console.info(`[Email Dispatch] Resend Sandbox Notice (${response.status}): Testing email or unverified domain restriction for recipient ${toEmail}. Simulation OTP code: [ ${verificationCode} ]`);
+          console.info(`[Email Dispatch] Resend sandbox restriction (${response.status}) for recipient ${toEmail}; verification delivery was not completed.`);
         } else {
           console.info(`[Email Dispatch] Resend API notice (${response.status}):`, errorText);
         }
@@ -96,8 +95,7 @@ export async function sendVerificationEmail(
           success: false,
           provider: 'resend',
           error: `Resend error HTTP ${response.status}: ${errorText}`,
-          sandboxNotice: isSandboxNotice ? `Verification code is ${verificationCode}` : undefined,
-          devCode: verificationCode,
+          sandboxNotice: isSandboxNotice ? 'Email provider rejected delivery; verify the sending domain and recipient restrictions.' : undefined,
         };
       }
 
@@ -114,7 +112,6 @@ export async function sendVerificationEmail(
         success: false,
         provider: 'resend',
         error: err?.message || String(err),
-        devCode: verificationCode,
       };
     }
   }
@@ -126,7 +123,6 @@ export async function sendVerificationEmail(
       success: false,
       provider: 'none',
       error: 'Missing RESEND_API_KEY in production environment. Transactional email delivery failed.',
-      devCode: verificationCode,
     };
   }
 

@@ -35,6 +35,7 @@ router.post('/analyze', async (req: Request, res: Response) => {
     const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
     const task: AgentTask = {
       taskId,
+      userId: user.id,
       type: 'profile_analysis',
       status: 'running',
       progress: 10,

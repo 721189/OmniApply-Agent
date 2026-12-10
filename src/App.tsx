@@ -202,6 +202,7 @@ export default function App() {
     const mockTaskId = `task-analysis-${Math.random().toString(36).substring(2, 9)}`;
     const tempTask: AgentTask = {
       taskId: mockTaskId,
+      userId: currentUser?.id || 'guest',
       type: 'profile_analysis',
       status: 'running',
       progress: 15,
@@ -289,6 +290,7 @@ export default function App() {
     const mockTaskId = `task-appgen-${Math.random().toString(36).substring(2, 9)}`;
     const tempTask: AgentTask = {
       taskId: mockTaskId,
+      userId: currentUser?.id || 'guest',
       type: 'application_generation',
       status: 'running',
       progress: 20,
@@ -547,10 +549,10 @@ export default function App() {
           <footer className="border-t border-slate-900 bg-slate-950/80 py-8 mt-12 text-center text-xs text-slate-500">
             <div className="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="font-semibold text-slate-300">OmniApply AI Autonomous Career Engine</span>
+                <span className="w-2 h-2 rounded-full bg-sky-400" />
+                <span className="font-semibold text-slate-300">OmniApply AI Career Workspace</span>
                 <span className="text-slate-600">|</span>
-                <span className="text-slate-400">v2.0 Commercial Release</span>
+                <span className="text-slate-400">Product preview · v2.0</span>
               </div>
 
               <div className="flex items-center gap-4 text-xs">
@@ -584,7 +586,7 @@ export default function App() {
               </div>
 
               <div className="text-slate-500 text-[11px]">
-                Engineered for <strong className="text-slate-300">Wellfound</strong>, <strong className="text-slate-300">LinkedIn</strong>, <strong className="text-slate-300">Internshala</strong> & <strong className="text-slate-300">Enterprise ATS</strong>
+                Prepare and review application materials for your target roles and platforms
               </div>
             </div>
           </footer>

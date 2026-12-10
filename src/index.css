@@ -1,1 +1,162 @@
 @import "tailwindcss";
+
+/* OmniApply visual foundation — calm, focused, high-contrast product UI. */
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --oa-bg: #080d18;
+  --oa-surface: #101827;
+  --oa-surface-raised: #152136;
+  --oa-border: rgba(148, 163, 184, 0.16);
+  --oa-text: #edf3ff;
+  --oa-muted: #9aa9bf;
+  --oa-primary: #8b9cff;
+  --oa-accent: #61e3c0;
+  --oa-focus: rgba(129, 140, 248, 0.72);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+  background: var(--oa-bg);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 12% -10%, rgba(79, 70, 229, 0.13), transparent 34rem),
+    radial-gradient(ellipse at 92% 8%, rgba(13, 148, 136, 0.09), transparent 30rem),
+    var(--oa-bg);
+  color: var(--oa-text);
+  font-family: inherit;
+  line-height: 1.55;
+  letter-spacing: -0.012em;
+}
+
+::selection {
+  color: #f8fafc;
+  background: rgba(99, 102, 241, 0.58);
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--oa-focus);
+  outline-offset: 3px;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+input, textarea, select {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #34445f transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: #34445f;
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button, a, input, textarea, select {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* Shared surfaces and typography across the landing page and workspace. */
+h1, h2, h3, h4 {
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.bg-slate-950 {
+  background-color: #080f1d;
+}
+
+.bg-slate-900 {
+  background-color: #101b2c;
+}
+
+.bg-slate-800 {
+  background-color: #1b2a40;
+}
+
+.border-slate-900 {
+  border-color: rgba(100, 116, 139, 0.16);
+}
+
+.border-slate-800 {
+  border-color: var(--oa-border);
+}
+
+.text-slate-400 {
+  color: #a6b4c8;
+}
+
+.text-slate-500 {
+  color: #8292aa;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  border-color: var(--oa-border);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+textarea:focus,
+select:focus {
+  border-color: rgba(129, 140, 248, 0.72);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+@media (max-width: 640px) {
+  body {
+    letter-spacing: -0.008em;
+  }
+}

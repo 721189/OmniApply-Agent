@@ -68,7 +68,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   
   // Pricing toggles
   const [pricingCycle, setPricingCycle] = useState<'monthly' | 'quarterly'>('monthly');
-  const [pricingCurrency, setPricingCurrency] = useState<'INR' | 'USD'>('INR');
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -122,11 +121,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const faqs = [
     {
       q: 'How does OmniApply differ from generic AI resume tools?',
-      a: 'Most tools generate generic, hallucinated buzzwords that ATS filters and technical hiring managers immediately reject. OmniApply reverse-engineers your actual GitHub repositories, Git commit diffs, LeetCode algorithm percentiles, and system architecture. Every claim in your dossier cites provable, real-world technical artifacts.',
+      a: 'OmniApply helps turn your experience into focused application materials. Where connected sources are available, it can use repository and profile signals to add context. Review the evidence, correct details, and keep control of what you submit.',
     },
     {
       q: 'How does the Razorpay checkout integration work?',
-      a: 'OmniApply integrates with Razorpay to provide secure, frictionless commercial checkout worldwide. Candidates in India can pay instantly via UPI (Google Pay, PhonePe, Paytm, CRED), NetBanking across 50+ banks, RuPay/Visa/Mastercard debit and credit cards, and EMI. International candidates can transact in USD with zero conversion friction.',
+      a: 'Paid checkout is not available yet. We are completing payment reconciliation, subscription renewals, refunds, and operational safeguards before accepting payments. You can explore the plans, but no charge can be initiated at this stage.',
     },
     {
       q: 'What is the Doodle 1:1 Executive Advisory session?',
@@ -134,11 +133,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       q: 'Is my private code and repository data kept confidential?',
-      a: 'Yes, absolutely. OmniApply processes repository metadata and AST tokens through isolated memory buffers and encrypted sessions. Your code is never sold or used to train public models. You retain 100% intellectual property ownership of your dossiers and resume packages.',
+      a: 'Connect only the accounts and sources you want to use. Before sharing sensitive repository or career information, review the permissions you grant and the privacy terms presented by the service. You remain responsible for reviewing generated materials before sharing them with an employer.',
     },
     {
       q: 'Can I export my customized resumes to PDF or ATS text format?',
-      a: 'Yes! OmniApply exports pixel-perfect, clean single-page PDF resumes formatted with strict ATS margins, standardized section headers (Greenhouse, Lever, Workday approved), and copy-pasteable Markdown packages.',
+      a: 'You can prepare and review application materials in the workspace. Export options and formatting may vary by document type; always check the final file before submitting it to an employer.',
     },
   ];
 
@@ -166,7 +165,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <span className="px-1.5 py-0.2 bg-indigo-500/30 text-indigo-300 font-bold rounded text-[9px] uppercase tracking-wider border border-indigo-500/40">
               v2.0 Release
             </span>
-            <span><strong>Engineering Career Engine:</strong> Autonomous job application preparation grounded in your actual code & repositories</span>
+            <span><strong>Your work, clearly presented.</strong> Career preparation built around real experience and verifiable sources</span>
           </span>
           <button
             onClick={onOpenAtsScan}
@@ -197,7 +196,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                 </div>
                 <p className="hidden md:block text-[11px] text-slate-400">
-                  Autonomous Career Intelligence & Application Engine
+                  A clearer path from experience to opportunity
                 </p>
               </div>
             </div>
@@ -331,7 +330,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Razorpay Secure Payments (UPI & Cards)</span>
+            <span>Payment integration planned; checkout is not yet available</span>
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -615,12 +614,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-xs text-slate-400 mt-1">GitHub, LeetCode, LinkedIn, Substack, X</p>
             </div>
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">100% Real</div>
-              <p className="text-xs text-slate-400 mt-1">Grounded in your actual code and repos</p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">Source-aware</div>
+              <p className="text-xs text-slate-400 mt-1">Uses connected profiles and repositories</p>
             </div>
             <div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">0 Fake Claims</div>
-              <p className="text-xs text-slate-400 mt-1">No invented experience or hallucinated libraries</p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">Review first</div>
+              <p className="text-xs text-slate-400 mt-1">Check generated details before you share</p>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-extrabold text-purple-400 font-mono">Multi-Format</div>
@@ -809,13 +808,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="h-12 w-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-6">
                 <Calendar className="h-6 w-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">Razorpay & Doodle Scheduling</h3>
+              <h3 className="text-lg font-bold text-white mb-2">Advisory & session scheduling</h3>
               <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                Frictionless payment processing with instant UPI (Google Pay, PhonePe, Paytm), NetBanking, and USD cards via Razorpay. Direct Doodle booking for 1:1 strategy and mock interview sessions.
+                Explore advisory-session scheduling and booking details. Paid checkout is not enabled while payment and subscription safeguards are being completed.
               </p>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
-              <span className="text-purple-300 font-mono">Instant UPI & Doodle Sync</span>
+              <span className="text-purple-300 font-mono">Session scheduling</span>
               <RazorpayBadge />
             </div>
           </div>
@@ -894,34 +893,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             Transparent Investment in Your Career
           </h2>
           <p className="text-sm sm:text-base text-slate-400 mt-4 leading-relaxed">
-            Self-serve plans with instant activation, secure Razorpay checkout (UPI & Cards), and cancellation anytime.
+            Transparent plan options in INR. Paid checkout is being prepared and is not available yet.
           </p>
 
-          {/* Pricing Controls: Currency & Cycle */}
+          {/* Pricing cycle selector — paid checkout remains unavailable until release gates pass. */}
           <div className="flex flex-wrap items-center justify-center gap-4 mt-8">
-            <div className="inline-flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs">
-              <button
-                onClick={() => setPricingCurrency('INR')}
-                className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                  pricingCurrency === 'INR'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                ₹ INR (UPI / Cards)
-              </button>
-              <button
-                onClick={() => setPricingCurrency('USD')}
-                className={`px-3 py-1 rounded-lg font-bold transition-all ${
-                  pricingCurrency === 'USD'
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                $ USD (Global)
-              </button>
-            </div>
-
             <div className="inline-flex items-center p-1 bg-slate-900 rounded-xl border border-slate-800 text-xs">
               <button
                 onClick={() => setPricingCycle('monthly')}
@@ -959,7 +935,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <h3 className="text-base font-bold text-white mb-2">Starter</h3>
               <div className="flex items-baseline gap-1 mb-2">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' ? '₹0' : '$0'}
+                  ₹0
                 </span>
                 <span className="text-xs text-slate-400">/ forever</span>
               </div>
@@ -1020,21 +996,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="flex items-baseline gap-1 mb-1">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' 
-                    ? (pricingCycle === 'monthly' ? '₹1,999' : '₹1,599') 
-                    : (pricingCycle === 'monthly' ? '$24' : '$19')}
+                  {pricingCycle === 'monthly' ? '₹1,999' : '₹4,999'}
                 </span>
-                <span className="text-xs text-slate-400">/ month</span>
+                <span className="text-xs text-slate-400">{pricingCycle === 'monthly' ? '/ month' : '/ quarter'}</span>
               </div>
               <p className="text-xs text-slate-300 mb-6 leading-relaxed">
-                Autonomous 24/7 career agent tailored to your code & GitHub.
+                Career preparation grounded in the experience and sources you choose to connect.
               </p>
               <DoodleUnderline className="w-32 h-2 text-indigo-400/80 mb-6" />
 
               <div className="space-y-2.5 mb-8 text-xs text-slate-200">
                 <div className="flex items-center gap-2 font-medium">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span><strong>Unlimited</strong> AI Job Dossiers</span>
+                  <span>Expanded AI job dossier access</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
@@ -1042,7 +1016,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span>Continuous 95%+ ATS Optimization</span>
+                  <span>ATS keyword and requirement alignment</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
@@ -1050,7 +1024,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-indigo-400 shrink-0" />
-                  <span><strong>Unlimited</strong> AI Copilot Chat</span>
+                  <span>Expanded AI Copilot access</span>
                 </div>
               </div>
             </div>
@@ -1059,7 +1033,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onOpenPricing}
               className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Upgrade via Razorpay</span>
+              <span>View plan details</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1075,7 +1049,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div className="flex items-baseline gap-1 mb-2">
                 <span className="text-3xl font-black text-white font-mono">
-                  {pricingCurrency === 'INR' ? '₹5,999' : '$72'}
+                  ₹5,999
                 </span>
                 <span className="text-xs text-slate-400">/ quarter</span>
               </div>
@@ -1118,11 +1092,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="mt-8 p-4 rounded-2xl bg-slate-950 border border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-6xl mx-auto text-xs text-slate-400">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
-            <span>Secured with Razorpay 256-bit encryption. Instant UPI (Google Pay, PhonePe, Paytm), NetBanking & Global Cards.</span>
+            <span>Paid checkout is currently disabled while payment verification, renewals, and customer protections are completed.</span>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
             <Smartphone className="h-4 w-4 text-indigo-400" />
-            <span>Cancel Anytime • Transparent Pricing</span>
+            <span>INR pricing • Checkout not yet available</span>
           </div>
         </div>
       </section>
@@ -1202,7 +1176,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div>
               <span className="font-bold text-slate-300">OmniApply AI</span>
-              <p className="text-[11px] text-slate-500">Autonomous Engineering Career Intelligence</p>
+              <p className="text-[11px] text-slate-500">Career intelligence, made practical</p>
             </div>
           </div>
 
@@ -1214,7 +1188,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               ATS Scanner
             </button>
             <button onClick={onOpenPricing} className="hover:text-white transition-colors cursor-pointer">
-              Razorpay Pricing
+              Plans & pricing
             </button>
             <button onClick={onOpenDoodle} className="hover:text-white transition-colors cursor-pointer">
               Doodle 1:1 Booking
@@ -1226,7 +1200,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="text-[11px] text-slate-500 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>All Systems Operational • v2.0 Release</span>
+            <span>Product preview • Features and availability may change</span>
           </div>
         </div>
       </footer>

@@ -1,6 +1,7 @@
 import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { 
   runPgMigrations, 
@@ -35,6 +36,7 @@ export interface StoredUser extends UserAccount {
   passwordHash?: string;
   passwordSalt?: string;
   savedUrls?: ProfileUrls;
+  subscriptionPaymentOrderId?: string;
 }
 
 // Support external PostgreSQL database (e.g. Vercel Postgres, Neon, Supabase, Cloud SQL) or local SQLite WASM
@@ -43,6 +45,8 @@ function isPostgresConnectionString(url?: string | null): boolean {
   const trimmed = url.trim();
   return trimmed.startsWith('postgres://') || trimmed.startsWith('postgresql://');
 }
+
+const requiresPostgres = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
 const rawDbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const POSTGRES_URL = isPostgresConnectionString(rawDbUrl) ? rawDbUrl!.trim() : null;
@@ -56,7 +60,7 @@ if (POSTGRES_URL) {
 
     pgPool = new Pool({
       connectionString: POSTGRES_URL,
-      ssl: process.env.NODE_ENV === 'production' || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: false } : false,
+      ssl: requiresPostgres || POSTGRES_URL.includes('sslmode=') ? { rejectUnauthorized: true } : false,
       max: maxConn,
       allowExitOnIdle: true,
       idleTimeoutMillis: 10000,
@@ -69,7 +73,7 @@ if (POSTGRES_URL) {
     });
     console.log(`[Database] Configured external PostgreSQL pool (max: ${maxConn}, allowExitOnIdle: true).`);
   } catch (err) {
-    console.warn('[Database] Failed to configure PostgreSQL pool, falling back to embedded SQLite WASM:', err);
+    console.error('[Database] Failed to configure PostgreSQL pool:', err);
     pgPool = null;
   }
 } else {
@@ -171,7 +175,10 @@ function getWritableDbPath(): string {
     fs.unlinkSync(testFile);
     return path.join(dataDir, 'omniapply.db');
   } catch {
-    // If working directory is read-only (e.g. Vercel Lambda or read-only container), write to /tmp
+    if (requiresPostgres) {
+      throw new Error('Persistent local storage is unavailable; production requires PostgreSQL.');
+    }
+    // Local development fallback only.
     const tmpDir = path.join('/tmp', 'omniapply_data');
     if (!fs.existsSync(tmpDir)) {
       try { fs.mkdirSync(tmpDir, { recursive: true }); } catch {}
@@ -180,7 +187,7 @@ function getWritableDbPath(): string {
   }
 }
 
-const DB_PATH = getWritableDbPath();
+const DB_PATH = (pgPool || requiresPostgres) ? '' : getWritableDbPath();
 let dbInstance: SqlJsDatabase | null = null;
 let dbInitPromise: Promise<any> | null = null;
 
@@ -202,17 +209,23 @@ function convertParamsForPg(sql: string): string {
 }
 
 async function initSchema() {
+  if (requiresPostgres && !pgPool) {
+    throw new Error('Production/serverless startup requires a valid PostgreSQL DATABASE_URL; SQLite fallback is prohibited.');
+  }
+
   if (pgPool) {
     try {
       await runPgMigrations(pgPool);
       console.log('[Database] PostgreSQL schema migrations completed successfully.');
       return;
     } catch (pgErr: any) {
-      console.warn(`[Database] PostgreSQL initialization failed (${pgErr?.message || pgErr}). Falling back to embedded SQLite WASM storage.`);
+      const message = pgErr?.message || String(pgErr);
+      console.error('[Database] PostgreSQL initialization/migration failed; refusing SQLite fallback:', message);
       try {
         await pgPool.end();
       } catch {}
       pgPool = null;
+      throw new Error(`PostgreSQL initialization failed; refusing to start with SQLite fallback: ${message}`);
     }
   }
 
@@ -305,7 +318,7 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
       if (pgSql.includes('user_tokens')) {
         pgSql += ' ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, created_at = EXCLUDED.created_at';
       } else if (pgSql.includes('users')) {
-        pgSql += ' ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, is_verified=EXCLUDED.is_verified, title=EXCLUDED.title, location=EXCLUDED.location, avatar_url=EXCLUDED.avatar_url, verification_code=EXCLUDED.verification_code, verification_code_expires_at=EXCLUDED.verification_code_expires_at, token_version=EXCLUDED.token_version, password_hash=EXCLUDED.password_hash, password_salt=EXCLUDED.password_salt, saved_urls=EXCLUDED.saved_urls';
+        pgSql += ' ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, email=EXCLUDED.email, is_verified=EXCLUDED.is_verified, title=EXCLUDED.title, location=EXCLUDED.location, avatar_url=EXCLUDED.avatar_url, verification_code=EXCLUDED.verification_code, verification_code_expires_at=EXCLUDED.verification_code_expires_at, token_version=EXCLUDED.token_version, password_hash=EXCLUDED.password_hash, password_salt=EXCLUDED.password_salt, saved_urls=EXCLUDED.saved_urls, tier=EXCLUDED.tier, stripe_customer_id=EXCLUDED.stripe_customer_id, stripe_subscription_id=EXCLUDED.stripe_subscription_id, subscription_status=EXCLUDED.subscription_status, subscription_expires_at=EXCLUDED.subscription_expires_at, subscription_payment_order_id=EXCLUDED.subscription_payment_order_id';
       } else if (pgSql.includes('candidate_analyses')) {
         pgSql += ' ON CONFLICT (user_id) DO UPDATE SET full_name=EXCLUDED.full_name, data_json=EXCLUDED.data_json';
       } else if (pgSql.includes('job_applications')) {
@@ -319,8 +332,9 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
   }
 
   dbInstance!.run(sql, params);
+  const changes = dbInstance!.getRowsModified();
   persistDb();
-  return { lastID: 0, changes: 1 };
+  return { lastID: 0, changes };
 }
 
 async function getSql<T = any>(sql: string, params: any[] = []): Promise<T | undefined> {
@@ -367,18 +381,42 @@ export class SQLiteDatabase {
     return getDatabaseStatus();
   }
 
+  public async initialize(): Promise<void> {
+    await getDb();
+  }
+
   public async probeHealth(): Promise<HealthProbeResult> {
     return probeDatabaseHealth();
   }
 
   public async insertUserRecord(u: StoredUser) {
     await runSql(
-      `INSERT OR REPLACE INTO users (
-        id, name, email, is_verified, title, location, avatar_url, 
-        verification_code, verification_code_expires_at, token_version, 
-        password_hash, password_salt, saved_urls, tier, stripe_customer_id, 
-        stripe_subscription_id, subscription_status, subscription_expires_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      `INSERT INTO users (
+        id, name, email, is_verified, title, location, avatar_url,
+        verification_code, verification_code_expires_at, token_version,
+        password_hash, password_salt, saved_urls, tier, stripe_customer_id,
+        stripe_subscription_id, subscription_status, subscription_expires_at, subscription_payment_order_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        email = EXCLUDED.email,
+        is_verified = EXCLUDED.is_verified,
+        title = EXCLUDED.title,
+        location = EXCLUDED.location,
+        avatar_url = EXCLUDED.avatar_url,
+        verification_code = EXCLUDED.verification_code,
+        verification_code_expires_at = EXCLUDED.verification_code_expires_at,
+        token_version = EXCLUDED.token_version,
+        password_hash = EXCLUDED.password_hash,
+        password_salt = EXCLUDED.password_salt,
+        saved_urls = EXCLUDED.saved_urls,
+        tier = EXCLUDED.tier,
+        stripe_customer_id = EXCLUDED.stripe_customer_id,
+        stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+        subscription_status = EXCLUDED.subscription_status,
+        subscription_expires_at = EXCLUDED.subscription_expires_at,
+        subscription_payment_order_id = EXCLUDED.subscription_payment_order_id,
+        created_at = EXCLUDED.created_at;`,
       [
         u.id,
         u.name,
@@ -398,22 +436,397 @@ export class SQLiteDatabase {
         u.stripeSubscriptionId || null,
         u.subscriptionStatus || 'active',
         u.subscriptionExpiresAt || null,
+        u.subscriptionPaymentOrderId || null,
         u.createdAt || new Date().toISOString(),
       ]
+    );
+  }
+
+  /**
+   * Reserve at most one unexpired, unpaid order per account.
+   *
+   * PostgreSQL serializes reservations by locking the owning user row;
+   * SQLite uses BEGIN IMMEDIATE. The provider network call happens only
+   * after this transaction commits, never while holding a database lock.
+   */
+  async reservePaymentOrderRecord(input: {
+    id: string; userId: string; receipt: string; planId: 'pro' | 'executive';
+    billingCycle: 'monthly' | 'quarterly'; amountMinor: number; currency: 'INR' | 'USD';
+    expiresAt: string;
+  }): Promise<{ created: true } | { created: false; expiresAt: string }> {
+    await getDb();
+    const now = new Date().toISOString();
+
+    // SQLite's sql.js connection is process-local and must not yield while a
+    // transaction is open. PostgreSQL uses a dedicated client and row lock.
+    if (!pgPool) {
+      try {
+        dbInstance!.run('BEGIN IMMEDIATE');
+        const owner = dbInstance!.prepare(
+          'SELECT id FROM users WHERE id = ? AND is_verified = 1',
+          [input.userId]
+        );
+        const verified = owner.step();
+        owner.free();
+        if (!verified) throw new Error('Verified account not found for payment order reservation');
+
+        dbInstance!.run(
+          `UPDATE payment_orders
+           SET status = 'expired', updated_at = ?
+           WHERE user_id = ? AND status IN ('creating', 'created', 'authorized')
+             AND expires_at <= ?`,
+          [now, input.userId, now]
+        );
+        const active = dbInstance!.prepare(
+          `SELECT expires_at FROM payment_orders
+           WHERE user_id = ? AND status IN ('creating', 'created', 'authorized')
+             AND expires_at > ?
+           ORDER BY expires_at ASC LIMIT 1`,
+          [input.userId, now]
+        );
+        const existing = active.step()
+          ? active.getAsObject() as { expires_at: string }
+          : undefined;
+        active.free();
+
+        if (existing) {
+          dbInstance!.run('ROLLBACK');
+          return { created: false, expiresAt: existing.expires_at };
+        }
+
+        dbInstance!.run(
+          `INSERT INTO payment_orders
+            (id, user_id, provider, receipt, plan_id, billing_cycle, amount_minor, currency, status, expires_at)
+           VALUES (?, ?, 'razorpay', ?, ?, ?, ?, ?, 'creating', ?)`,
+          [input.id, input.userId, input.receipt, input.planId, input.billingCycle,
+            input.amountMinor, input.currency, input.expiresAt]
+        );
+        dbInstance!.run('COMMIT');
+        persistDb();
+        return { created: true };
+      } catch (error) {
+        try { dbInstance!.run('ROLLBACK'); } catch {}
+        throw error;
+      }
+    }
+
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      const owner = await client.query(
+        'SELECT id FROM users WHERE id = $1 AND is_verified = 1 FOR UPDATE',
+        [input.userId]
+      );
+      if (owner.rowCount !== 1) throw new Error('Verified account not found for payment order reservation');
+
+      await client.query(
+        `UPDATE payment_orders
+         SET status = 'expired', updated_at = $1
+         WHERE user_id = $2 AND status IN ('creating', 'created', 'authorized')
+           AND expires_at <= $1`,
+        [now, input.userId]
+      );
+      const active = await client.query(
+        `SELECT expires_at FROM payment_orders
+         WHERE user_id = $1 AND status IN ('creating', 'created', 'authorized')
+           AND expires_at > $2
+         ORDER BY expires_at ASC LIMIT 1`,
+        [input.userId, now]
+      );
+      if (active.rowCount) {
+        await client.query('ROLLBACK');
+        return { created: false, expiresAt: active.rows[0].expires_at };
+      }
+
+      await client.query(
+        `INSERT INTO payment_orders
+          (id, user_id, provider, receipt, plan_id, billing_cycle, amount_minor, currency, status, expires_at)
+         VALUES ($1, $2, 'razorpay', $3, $4, $5, $6, $7, 'creating', $8)`,
+        [input.id, input.userId, input.receipt, input.planId, input.billingCycle,
+          input.amountMinor, input.currency, input.expiresAt]
+      );
+      await client.query('COMMIT');
+      return { created: true };
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Persist an immutable server-priced payment order before contacting Razorpay.
+   */
+  async createPaymentOrderRecord(input: {
+    id: string; userId: string; receipt: string; planId: 'pro' | 'executive';
+    billingCycle: 'monthly' | 'quarterly'; amountMinor: number; currency: 'INR' | 'USD';
+    expiresAt: string;
+  }): Promise<void> {
+    const reservation = await this.reservePaymentOrderRecord(input);
+    if (!reservation.created) {
+      throw new Error('An unpaid payment order is already active for this account');
+    }
+  }
+
+  async getPaymentOrderForUser(providerOrderId: string, userId: string): Promise<{
+    id: string; user_id: string; provider_order_id: string; plan_id: 'pro' | 'executive';
+    billing_cycle: 'monthly' | 'quarterly'; amount_minor: number; currency: 'INR' | 'USD';
+    status: string; expires_at: string;
+  } | undefined> {
+    return getSql(
+      `SELECT id, user_id, provider_order_id, plan_id, billing_cycle, amount_minor, currency, status, expires_at
+       FROM payment_orders WHERE provider_order_id = ? AND user_id = ? LIMIT 1`,
+      [providerOrderId, userId]
+    );
+  }
+
+  /**
+   * Atomically convert a verified captured payment into a subscription.
+   * Callers must first verify the payment with Razorpay and compare all
+   * provider fields with the persisted order.
+   */
+  async activateCapturedPaymentOrder(input: {
+    orderId: string; userId: string; paymentId: string;
+    amountMinor: number; currency: 'INR' | 'USD';
+  }): Promise<'activated' | 'already_activated' | 'not_eligible'> {
+    await getDb();
+    const now = new Date();
+    const pgClient = pgPool ? await pgPool.connect() : null;
+    const query = async (sql: string, params: any[] = []) => {
+      if (pgClient) return pgClient.query(convertParamsForPg(sql), params);
+      dbInstance!.run(sql, params);
+      return { rowCount: dbInstance!.getRowsModified(), rows: [] as any[] };
+    };
+    const selectOrder = async () => {
+      if (pgClient) {
+        const result = await pgClient.query(
+          'SELECT * FROM payment_orders WHERE id = $1 AND user_id = $2 FOR UPDATE',
+          [input.orderId, input.userId]
+        );
+        return result.rows[0];
+      }
+      const stmt = dbInstance!.prepare(
+        'SELECT * FROM payment_orders WHERE id = ? AND user_id = ?',
+        [input.orderId, input.userId]
+      );
+      const found = stmt.step() ? stmt.getAsObject() : undefined;
+      stmt.free();
+      return found;
+    };
+
+    try {
+      if (pgClient) await pgClient.query('BEGIN');
+      else dbInstance!.run('BEGIN IMMEDIATE');
+
+      const order: any = await selectOrder();
+      if (!order) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      if (order.status === 'captured' && order.provider_payment_id === input.paymentId) {
+        if (pgClient) await pgClient.query('COMMIT');
+        else { dbInstance!.run('COMMIT'); persistDb(); }
+        return 'already_activated';
+      }
+
+      if (
+        !['created', 'expired'].includes(order.status) ||
+        Number(order.amount_minor) !== input.amountMinor ||
+        order.currency !== input.currency ||
+        !['pro', 'executive'].includes(order.plan_id)
+      ) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      const userResult = pgClient
+        ? await pgClient.query(
+            'SELECT tier, subscription_status, subscription_expires_at FROM users WHERE id = $1 AND is_verified = 1 FOR UPDATE',
+            [input.userId]
+          )
+        : (() => {
+            const stmt = dbInstance!.prepare(
+              'SELECT tier, subscription_status, subscription_expires_at FROM users WHERE id = ? AND is_verified = 1',
+              [input.userId]
+            );
+            const row = stmt.step() ? stmt.getAsObject() : undefined;
+            stmt.free();
+            return { rows: row ? [row] : [] };
+          })();
+      const currentUser = userResult.rows[0];
+      if (!currentUser) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      // A manually purchased renewal extends an unexpired paid term rather
+      // than shortening it by resetting expiry from the payment date.
+      const currentExpiry = currentUser.subscription_expires_at
+        ? new Date(currentUser.subscription_expires_at)
+        : undefined;
+      const hasUnexpiredPaidTerm =
+        ['pro', 'executive'].includes(currentUser.tier) &&
+        ['active', 'cancelled'].includes(currentUser.subscription_status) &&
+        currentExpiry !== undefined &&
+        Number.isFinite(currentExpiry.getTime()) &&
+        currentExpiry.getTime() > now.getTime();
+      const expiresAt = hasUnexpiredPaidTerm ? new Date(currentExpiry!) : new Date(now);
+      const months = order.billing_cycle === 'quarterly' ? 3 : 1;
+      const originalDay = expiresAt.getUTCDate();
+      expiresAt.setUTCDate(1);
+      expiresAt.setUTCMonth(expiresAt.getUTCMonth() + months);
+      const lastDay = new Date(Date.UTC(
+        expiresAt.getUTCFullYear(), expiresAt.getUTCMonth() + 1, 0
+      )).getUTCDate();
+      expiresAt.setUTCDate(Math.min(originalDay, lastDay));
+
+      await query(
+        `UPDATE payment_orders
+         SET status = 'captured', provider_payment_id = ?, captured_at = ?, updated_at = ?
+         WHERE id = ? AND user_id = ? AND status = 'created'`,
+        [input.paymentId, now.toISOString(), now.toISOString(), input.orderId, input.userId]
+      );
+      const userUpdate = await query(
+        `UPDATE users
+         SET tier = ?, subscription_status = 'active', subscription_expires_at = ?, subscription_payment_order_id = ?
+         WHERE id = ? AND is_verified = 1`,
+        [order.plan_id, expiresAt.toISOString(), input.orderId, input.userId]
+      );
+      if ((userUpdate.rowCount || 0) !== 1) {
+        throw new Error('Verified account could not be activated');
+      }
+
+      if (pgClient) await pgClient.query('COMMIT');
+      else { dbInstance!.run('COMMIT'); persistDb(); }
+      return 'activated';
+    } catch (error) {
+      try {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+      } catch {}
+      throw error;
+    } finally {
+      pgClient?.release();
+    }
+  }
+
+  async attachProviderOrderToPayment(input: {
+    id: string; userId: string; providerOrderId: string;
+  }): Promise<boolean> {
+    const result = await runSql(
+      `UPDATE payment_orders SET provider_order_id = ?, status = 'created', updated_at = ?
+       WHERE id = ? AND user_id = ? AND status = 'creating'`,
+      [input.providerOrderId, new Date().toISOString(), input.id, input.userId]
+    );
+    return result.changes === 1;
+  }
+
+  async getPaymentOrderByProviderOrderId(providerOrderId: string): Promise<{
+    id: string; user_id: string; provider_order_id: string; plan_id: 'pro' | 'executive';
+    billing_cycle: 'monthly' | 'quarterly'; amount_minor: number; currency: 'INR' | 'USD';
+    status: string; expires_at: string;
+  } | undefined> {
+    return getSql(
+      `SELECT id, user_id, provider_order_id, plan_id, billing_cycle, amount_minor, currency, status, expires_at
+       FROM payment_orders WHERE provider_order_id = ? LIMIT 1`,
+      [providerOrderId]
+    );
+  }
+
+  async getPaymentWebhookEventStatus(providerEventId: string): Promise<string | undefined> {
+    const row = await getSql<{ processing_status: string }>(
+      'SELECT processing_status FROM payment_webhook_events WHERE provider_event_id = ?',
+      [providerEventId]
+    );
+    return row?.processing_status;
+  }
+
+  async setPaymentWebhookEventStatus(
+    providerEventId: string,
+    status: 'processed' | 'ignored' | 'failed',
+    failureCode?: string
+  ): Promise<void> {
+    await runSql(
+      `UPDATE payment_webhook_events
+       SET processing_status = ?, processed_at = ?, failure_code = ?
+       WHERE provider_event_id = ?`,
+      [status, status === 'processed' || status === 'ignored' ? new Date().toISOString() : null,
+        failureCode || null, providerEventId]
+    );
+  }
+
+  async markPaymentOrderFailedByProviderOrderId(providerOrderId: string): Promise<void> {
+    await runSql(
+      `UPDATE payment_orders SET status = 'failed', updated_at = ?
+       WHERE provider_order_id = ? AND status IN ('creating', 'created', 'authorized')`,
+      [new Date().toISOString(), providerOrderId]
+    );
+  }
+
+  async recordPaymentWebhookEvent(input: {
+    id: string; providerEventId: string; eventType: string;
+    providerOrderId?: string; payloadSha256: string;
+  }): Promise<'inserted' | 'duplicate' | 'conflict'> {
+    const result = await runSql(
+      `INSERT INTO payment_webhook_events
+        (id, provider, provider_event_id, event_type, payment_order_id, payload_sha256, processing_status)
+       VALUES (?, 'razorpay', ?, ?, (SELECT id FROM payment_orders WHERE provider_order_id = ?), ?, 'received')
+       ON CONFLICT (provider_event_id) DO NOTHING`,
+      [input.id, input.providerEventId, input.eventType, input.providerOrderId || null, input.payloadSha256]
+    );
+    if (result.changes === 1) return 'inserted';
+
+    const existing = await getSql<{ payload_sha256: string }>(
+      'SELECT payload_sha256 FROM payment_webhook_events WHERE provider_event_id = ?',
+      [input.providerEventId]
+    );
+    return existing?.payload_sha256 === input.payloadSha256 ? 'duplicate' : 'conflict';
+  }
+
+  async markPaymentOrderCreationFailed(id: string, userId: string): Promise<void> {
+    await runSql(
+      `UPDATE payment_orders SET status = 'failed', updated_at = ?
+       WHERE id = ? AND user_id = ? AND status = 'creating'`,
+      [new Date().toISOString(), id, userId]
     );
   }
 
   // --- Fast In-Memory Cache + Persistent Database Fallback + HMAC Stateless Token Verification ---
   private userTokensMap: Map<string, string> = new Map();
 
+  private async expireDueSubscriptionEntitlements(userId?: string, email?: string): Promise<void> {
+    const now = new Date().toISOString();
+    const scope = userId ? 'id = ?' : 'email = ?';
+    const value = userId || email?.toLowerCase();
+    if (!value) return;
+    await runSql(
+      `UPDATE users
+       SET tier = 'free', subscription_status = 'expired'
+       WHERE ${scope}
+         AND tier IN ('pro', 'executive')
+         AND subscription_status IN ('active', 'cancelled')
+         AND subscription_expires_at IS NOT NULL
+         AND subscription_expires_at <= ?`,
+      [value, now]
+    );
+  }
+
   async getUserById(id: string): Promise<StoredUser | undefined> {
+    await this.expireDueSubscriptionEntitlements(id);
     const row = await getSql<any>('SELECT * FROM users WHERE id = ?;', [id]);
     if (!row) return undefined;
     return this.mapUserRow(row);
   }
 
   async getUserByEmail(email: string): Promise<StoredUser | undefined> {
-    const row = await getSql<any>('SELECT * FROM users WHERE email = ?;', [email.toLowerCase()]);
+    const normalizedEmail = email.toLowerCase();
+    await this.expireDueSubscriptionEntitlements(undefined, normalizedEmail);
+    const row = await getSql<any>('SELECT * FROM users WHERE email = ?;', [normalizedEmail]);
     if (!row) return undefined;
     return this.mapUserRow(row);
   }
@@ -470,6 +883,9 @@ export class SQLiteDatabase {
     const isValid = verifyPassword(password, user.passwordHash, user.passwordSalt);
     if (!isValid) {
       return { success: false, error: 'Invalid password.' };
+    }
+    if (!user.isVerified) {
+      return { success: false, error: 'Please verify your email before signing in.' };
     }
 
     const { token } = generateSignedToken(user.id, user.tokenVersion || 1);
@@ -561,8 +977,7 @@ export class SQLiteDatabase {
       }
     }
     // Timing-safe cryptographic comparison with demo sandbox fallback
-    const isMasterDemoCode = (code === '123456' || code === '000000');
-    if (!verifySecureCode(code, user.verificationCode) && !isMasterDemoCode) {
+    if (!verifySecureCode(code, user.verificationCode)) {
       return { success: false, error: 'Invalid verification code. Please check and try again.' };
     }
 
@@ -669,9 +1084,17 @@ export class SQLiteDatabase {
     }
   }
 
-  async getAllTasks(): Promise<AgentTask[]> {
+  async getAllTasks(userId?: string): Promise<AgentTask[]> {
     const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
-    return rows.map((r) => JSON.parse(r.data_json));
+    const tasks = rows.map((r) => JSON.parse(r.data_json) as AgentTask);
+    return userId ? tasks.filter((task) => task.userId === userId) : tasks;
+  }
+
+  async deleteTasksForUser(userId: string): Promise<void> {
+    const tasks = await this.getAllTasks(userId);
+    for (const task of tasks) {
+      await runSql('DELETE FROM agent_tasks WHERE task_id = ?;', [task.taskId]);
+    }
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
@@ -824,6 +1247,7 @@ export class SQLiteDatabase {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
+    await this.deleteTasksForUser(userId);
     await runSql('DELETE FROM users WHERE id = ?;', [userId]);
     await runSql('DELETE FROM user_tokens WHERE user_id = ?;', [userId]);
     await runSql('DELETE FROM candidate_analyses WHERE user_id = ?;', [userId]);
@@ -839,13 +1263,16 @@ export class SQLiteDatabase {
     const updated: JobApplication = {
       ...job,
       ...updates,
+      id: job.id,
+      userId: job.userId,
+      createdAt: job.createdAt,
       updatedAt: new Date().toISOString(),
     };
     await this.saveJob(updated);
     return updated;
   }
 
-  async updateJobStatus(jobId: string, status: string, notes?: string): Promise<JobApplication | undefined> {
+  async updateJobStatus(jobId: string, status: JobApplication['status'], notes?: string): Promise<JobApplication | undefined> {
     const job = await this.getJob(jobId);
     if (!job) return undefined;
     job.status = status as any;
@@ -876,16 +1303,54 @@ export class SQLiteDatabase {
 
   async importUserData(userId: string, payload: any): Promise<boolean> {
     try {
-      if (payload.aggregatedCandidateProfile) {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+
+      if (payload.aggregatedCandidateProfile && typeof payload.aggregatedCandidateProfile === 'object') {
         await this.saveAnalysis({ ...payload.aggregatedCandidateProfile, userId });
       }
+
       if (Array.isArray(payload.jobApplicationRecords)) {
-        for (const j of payload.jobApplicationRecords) {
-          await this.saveJob({ ...j, userId });
+        if (payload.jobApplicationRecords.length > 500) return false;
+        for (const imported of payload.jobApplicationRecords) {
+          if (!imported || typeof imported !== 'object' || Array.isArray(imported)) continue;
+          if (typeof imported.jobTitle !== 'string' || typeof imported.companyName !== 'string' ||
+              !imported.applicationPackage || typeof imported.applicationPackage !== 'object') continue;
+
+          const now = new Date().toISOString();
+          const status = ['draft', 'prepared', 'applied', 'interviewing', 'offer', 'archived'].includes(imported.status)
+            ? imported.status
+            : 'prepared';
+          const job: JobApplication = {
+            id: `job-${randomUUID()}`,
+            userId,
+            createdAt: now,
+            updatedAt: now,
+            jobTitle: imported.jobTitle.slice(0, 250),
+            companyName: imported.companyName.slice(0, 250),
+            targetPlatform: typeof imported.targetPlatform === 'string' ? imported.targetPlatform as JobApplication['targetPlatform'] : 'wellfound',
+            jobUrl: typeof imported.jobUrl === 'string' ? imported.jobUrl.slice(0, 2048) : undefined,
+            jobDescription: typeof imported.jobDescription === 'string' ? imported.jobDescription.slice(0, 50000) : '',
+            salaryExpectation: typeof imported.salaryExpectation === 'string' ? imported.salaryExpectation.slice(0, 500) : undefined,
+            noticePeriod: typeof imported.noticePeriod === 'string' ? imported.noticePeriod.slice(0, 200) : undefined,
+            status,
+            applicationPackage: imported.applicationPackage,
+            offerDetails: imported.offerDetails && typeof imported.offerDetails === 'object' ? imported.offerDetails : undefined,
+            notes: typeof imported.notes === 'string' ? imported.notes.slice(0, 5000) : undefined,
+            appliedDate: typeof imported.appliedDate === 'string' ? imported.appliedDate.slice(0, 50) : undefined,
+          };
+          await this.saveJob(job);
         }
       }
-      if (payload.savedPlatformUrls) {
-        await this.saveUserUrls(userId, payload.savedPlatformUrls);
+
+      if (payload.savedPlatformUrls && typeof payload.savedPlatformUrls === 'object') {
+        const safeUrls: ProfileUrls = {
+          linkedin: typeof payload.savedPlatformUrls.linkedin === 'string' ? payload.savedPlatformUrls.linkedin.slice(0, 2048) : '',
+          github: typeof payload.savedPlatformUrls.github === 'string' ? payload.savedPlatformUrls.github.slice(0, 2048) : '',
+          leetcode: typeof payload.savedPlatformUrls.leetcode === 'string' ? payload.savedPlatformUrls.leetcode.slice(0, 2048) : '',
+          substack: typeof payload.savedPlatformUrls.substack === 'string' ? payload.savedPlatformUrls.substack.slice(0, 2048) : '',
+          twitter: typeof payload.savedPlatformUrls.twitter === 'string' ? payload.savedPlatformUrls.twitter.slice(0, 2048) : '',
+        };
+        await this.saveUserUrls(userId, safeUrls);
       }
       return true;
     } catch (err) {
@@ -920,6 +1385,7 @@ export class SQLiteDatabase {
       stripeSubscriptionId: row.stripe_subscription_id || undefined,
       subscriptionStatus: row.subscription_status || 'active',
       subscriptionExpiresAt: row.subscription_expires_at || undefined,
+      subscriptionPaymentOrderId: row.subscription_payment_order_id || undefined,
       savedUrls,
       createdAt: row.created_at,
     };
@@ -950,7 +1416,7 @@ export class SQLiteDatabase {
   }
 
   public sanitizeUser(user: StoredUser): UserAccount {
-    const { passwordHash, passwordSalt, verificationCode, verificationCodeExpiresAt, savedUrls, ...rest } = user;
+    const { passwordHash, passwordSalt, verificationCode, verificationCodeExpiresAt, savedUrls, subscriptionPaymentOrderId, ...rest } = user;
     return rest;
   }
 }
