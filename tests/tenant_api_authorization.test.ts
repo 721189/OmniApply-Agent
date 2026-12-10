@@ -115,6 +115,21 @@ describe('Cross-account API authorization matrix', () => {
     expect(ownerJob?.jobTitle).toBe('Private Role');
     expect(ownerJob?.userId).toBe(ownerId);
     expect(await db.getTaskForUser(taskId, ownerId)).toBeDefined();
+    await expect(db.saveTask({
+      taskId,
+      userId: other.user.id,
+      type: 'profile_analysis',
+      status: 'failed',
+      progress: 0,
+      currentStage: 'Attacker overwrite',
+      workerId: 'attacker',
+      createdAt: new Date().toISOString(),
+      logs: [],
+    } as any)).rejects.toThrow('Task ID is already owned by another account.');
+    expect((await db.getTaskForUser(taskId, ownerId))?.currentStage).toBe('Complete');
+    expect(await db.getAppliedMigrations()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ version: 7, name: '007_task_owner_isolation' })])
+    );
   });
 
   it('does not allow profile update mass assignment to change account identity or privileges', async () => {
