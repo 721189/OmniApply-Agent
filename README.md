@@ -8,7 +8,7 @@
 [![Status](https://img.shields.io/badge/Release-v2.0_Commercial-emerald?style=flat-square)]()
 [![License](https://img.shields.io/badge/License-not%20yet%20published-lightgrey?style=flat-square)](#licensing)
 
-**OmniApply AI** is an engineering-first career assistant and application preparation engine. It ingests your authentic technical footprint across **GitHub, LeetCode, Substack, LinkedIn, and Portfolio sites**, parses job requirements, and generates ATS-optimized resumes, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), 4-stage recruiter follow-ups with calendar sync, and interactive offer negotiation models.
+**OmniApply AI** is an engineering-first career assistant and application preparation engine. It can retrieve public technical signals from supported **GitHub, LeetCode, Substack, and portfolio** sources, and accept candidate-provided resume/background text. LinkedIn and X/Twitter profile content is not currently retrieved. It helps prepare ATS-oriented resume drafts, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), recruiter follow-up drafts with downloadable calendar reminders, and offer-negotiation scenarios. Candidate review is required before use.
 
 ---
 
@@ -101,7 +101,7 @@ sequenceDiagram
     participant Gemini as Gemini 2.5 Flash
     participant DB as SQLite WASM / PostgreSQL
 
-    Candidate->>Client: Input Profile URLs (GitHub, LeetCode, Substack)
+    Candidate->>Client: Input GitHub, LeetCode, Substack, portfolio URLs or resume text
     Client->>Server: POST /api/analyze-profiles
     Server->>Scrapers: Trigger Non-Blocking Ingestion (4s timeout)
     
