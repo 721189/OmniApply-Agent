@@ -1,11 +1,12 @@
 import { Router, Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { db } from '../db';
 import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
   getDoodleLinks,
   createRazorpayOrder,
+  verifyRazorpayWebhookSignature,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
 
@@ -135,6 +136,54 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[Billing Subscription Error]:', err);
     res.status(500).json({ error: 'Failed to retrieve subscription status' });
+  }
+});
+
+/**
+ * Receive and durably deduplicate signed Razorpay webhook events.
+ * Events are recorded for reconciliation only; this endpoint never grants access.
+ */
+billingRouter.post('/razorpay/webhook', async (req: Request, res: Response) => {
+  const rawBody = (req as any).rawBody as Buffer | undefined;
+  const signature = req.header('x-razorpay-signature');
+  const eventId = req.header('x-razorpay-event-id');
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+  if (!rawBody || !verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+    return res.status(401).json({ error: 'Invalid webhook signature' });
+  }
+  if (!eventId || eventId.length > 255 || !/^[a-zA-Z0-9_:-]+$/.test(eventId)) {
+    return res.status(400).json({ error: 'Invalid webhook event identifier' });
+  }
+
+  const eventType = req.body?.event;
+  if (typeof eventType !== 'string' || eventType.length === 0 || eventType.length > 128) {
+    return res.status(400).json({ error: 'Invalid webhook event type' });
+  }
+
+  const providerOrderId = req.body?.payload?.payment?.entity?.order_id;
+  if (providerOrderId !== undefined && (typeof providerOrderId !== 'string' || providerOrderId.length > 255)) {
+    return res.status(400).json({ error: 'Invalid provider order identifier' });
+  }
+
+  try {
+    const inserted = await db.recordPaymentWebhookEvent({
+      id: randomUUID(),
+      providerEventId: eventId,
+      eventType,
+      providerOrderId,
+      payloadSha256: createHash('sha256').update(rawBody).digest('hex'),
+    });
+
+    return res.status(inserted ? 202 : 200).json({
+      accepted: true,
+      duplicate: !inserted,
+      processed: false,
+      message: 'Webhook durably recorded; entitlement reconciliation is not enabled.',
+    });
+  } catch (error) {
+    console.error('[Billing Webhook Error]: Failed to persist signed webhook event');
+    return res.status(503).json({ error: 'Webhook could not be durably recorded; provider should retry' });
   }
 });
 
