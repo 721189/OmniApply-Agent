@@ -18,6 +18,8 @@ export async function createApp() {
   await db.initialize();
   const app = express();
   const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+  app.disable('x-powered-by');
+  if (isProductionEnvironment()) app.set('trust proxy', 1);
   const matchesConfiguredSecret = (provided: string | undefined, expected: string | undefined) => {
     if (!provided || !expected) return false;
     const suppliedBuffer = Buffer.from(provided);
@@ -64,9 +66,16 @@ export async function createApp() {
   // --- Security Headers Middleware ---
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '0');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    if (isProductionEnvironment()) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
     next();
   });
 
