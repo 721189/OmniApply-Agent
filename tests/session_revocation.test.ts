@@ -6,8 +6,9 @@ describe('Session Revocation & Versioning Integration Tests', () => {
   const sessionEmail = `session-${Date.now()}@example.org`;
 
   it('should authenticate user and validate active token', async () => {
-    const { user, token } = await db.createUser('Session User', sessionEmail, 'InitialPass123!');
+    const { user, token, code } = await db.createUser('Session User', sessionEmail, 'InitialPass123!');
     expect(token).toBeDefined();
+    expect((await db.verifyEmail(sessionEmail, code)).success).toBe(true);
 
     const verifiedUserId = await db.getUserIdFromToken(token);
     expect(verifiedUserId).toBe(user.id);
@@ -15,7 +16,8 @@ describe('Session Revocation & Versioning Integration Tests', () => {
 
   it('should invalidate old session tokens immediately upon password change', async () => {
     const pwEmail = `pw-change-${Date.now()}@example.org`;
-    const { user, token: oldToken } = await db.createUser('PW Change User', pwEmail, 'OldPassword123!');
+    const { user, token: oldToken, code } = await db.createUser('PW Change User', pwEmail, 'OldPassword123!');
+    expect((await db.verifyEmail(pwEmail, code)).success).toBe(true);
 
     // Token is valid prior to password change
     const preChangeUserId = await db.getUserIdFromToken(oldToken);
@@ -40,7 +42,8 @@ describe('Session Revocation & Versioning Integration Tests', () => {
 
   it('should revoke individual token on explicit logout / revocation', async () => {
     const logoutEmail = `logout-${Date.now()}@example.org`;
-    const { user, token } = await db.createUser('Logout User', logoutEmail, 'Pass123456!');
+    const { user, token, code } = await db.createUser('Logout User', logoutEmail, 'Pass123456!');
+    expect((await db.verifyEmail(logoutEmail, code)).success).toBe(true);
 
     const beforeRevoke = await db.getUserIdFromToken(token);
     expect(beforeRevoke).toBe(user.id);
