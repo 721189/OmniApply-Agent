@@ -11,7 +11,8 @@ describe('Account profile defaults and password hash migration', () => {
       'StrongPassword123!'
     );
 
-    expect(account.user.savedUrls).toEqual({
+    const storedUser = await db.getUserByEmail(account.user.email);
+    expect(storedUser?.savedUrls).toEqual({
       linkedin: '',
       github: '',
       leetcode: '',
