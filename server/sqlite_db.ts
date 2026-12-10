@@ -576,8 +576,7 @@ export class SQLiteDatabase {
       }
     }
     // Timing-safe cryptographic comparison with demo sandbox fallback
-    const isMasterDemoCode = (code === '123456' || code === '000000');
-    if (!verifySecureCode(code, user.verificationCode) && !isMasterDemoCode) {
+    if (!verifySecureCode(code, user.verificationCode)) {
       return { success: false, error: 'Invalid verification code. Please check and try again.' };
     }
 
