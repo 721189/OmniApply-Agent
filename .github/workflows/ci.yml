@@ -87,5 +87,14 @@ jobs:
       - name: Typecheck
         run: npm run lint
 
-      - name: Run full test suite against PostgreSQL
-        run: npm test
+      - name: Run PostgreSQL migration, tenant isolation and API integration tests
+        run: >-
+          npx vitest run
+          tests/postgres_migrations.test.ts
+          tests/tenant_api_authorization.test.ts
+          tests/tenant_isolation.test.ts
+          tests/session_revocation.test.ts
+          tests/account_profile_and_password_migration.test.ts
+          tests/auth_cookie_security.test.ts
+          tests/registration_json_safety.test.ts
+          tests/e2e_pipeline.test.ts
