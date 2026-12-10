@@ -69,6 +69,9 @@ describe('Tenant isolation for tasks and referenced job context', () => {
       headers: { Authorization: `Bearer ${accountA.token}` },
     });
     expect(crossTenantTask.status).toBe(404);
+
+    await db.deleteUserAccount(accountA.user.id);
+    expect(await db.getAllTasks(accountA.user.id)).toEqual([]);
   });
 
   it('does not allow a user to reference another account job in AI chat context', async () => {
