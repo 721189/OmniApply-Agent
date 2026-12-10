@@ -1,4 +1,4 @@
-# 🚀 OmniApply AI — Autonomous Engineering Career Engine
+# OmniApply AI — Career Application Workspace
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://reactjs.org/)
@@ -115,7 +115,7 @@ sequenceDiagram
 
     Scrapers-->>Server: Normalized Technical Signals
     Server->>Gemini: Synthesize Unified Candidate Dossier
-    Gemini-->>Server: Verified Skills Matrix + STAR Experience
+    Gemini-->>Server: Draft narrative using retrieved source signals and candidate input
     Server->>DB: Persist Candidate Dossier (User Session)
     Server-->>Client: 200 OK with Candidate Analysis
     Client-->>Candidate: Render Skills Radar & Dossier Preview
@@ -209,7 +209,7 @@ stateDiagram-v2
 - **Wellfound (AngelList)**: Concise founder pitch (150–200 words) highlighting 0-to-1 build speed, technical ownership, and equity expectations.
 - **LinkedIn InMail**: Compact 120-word recruiter note with bulleted achievements and a 300-character connection request template.
 - **Internshala**: Formatted answers to platform screening prompts (e.g., "Why should you be hired for this internship?").
-- **Enterprise ATS**: Formal cover letter, tailored resume bullets, and technical screening responses.
+- **Application drafting**: Editable cover letters, resume drafts, and screening responses with candidate review required. Keyword overlap is not an ATS compatibility certification.
 
 ### 6. Billing & Advisory
 - **Payment lifecycle**: Razorpay order verification, webhook handling, durable payment records, and subscription safeguards are under development and review. **Customer checkout is currently disabled**; do not treat paid plans as purchasable.
@@ -246,7 +246,7 @@ stateDiagram-v2
 ### Payments & Advisory
 - `POST /api/razorpay/create-order` — Disabled behind a source-controlled release gate; not available for customer checkout.
 - `POST /api/razorpay/verify-payment` — Payment verification path under review; paid checkout remains disabled.
-- `POST /api/doodle/book-session` — Schedule 1:1 advisory session with calendar sync.
+- Doodle scheduling is an optional external link only; OmniApply does not provide advisory sessions or calendar synchronization.
 
 ### Authentication & Account Security
 - `POST   /api/auth/register` — Create new account with CSPRNG OTP verification.
@@ -273,8 +273,8 @@ stateDiagram-v2
          |                           |                           |
 +--------+--------+         +--------+--------+         +--------+--------+
 |    AI CORE      |         |    SECURITY     |         |   COMMERCE      |
-| Google GenAI    |         | PBKDF2 (100k)   |         | Razorpay API    |
-| Gemini 2.5 Flash|         | HMAC-SHA256 JWT |         | Doodle Sync     |
+| Google GenAI    |         | PBKDF2-HMAC-SHA512 (210k) |         | Razorpay API    |
+| Gemini 2.5 Flash|         | HMAC-SHA256 JWT |         | External Doodle link |
 | Grounding AST   |         | CSPRNG OTP      |         | Resend Email    |
 +-----------------+         +-----------------+         +-----------------+
 ```
@@ -362,5 +362,5 @@ No license file is currently published in this repository. The MIT badge and any
 ---
 
 <div align="center">
-  <sub>OmniApply AI — Autonomous Engineering Career Intelligence</sub>
+  <sub>OmniApply AI — Career Application Workspace</sub>
 </div>
