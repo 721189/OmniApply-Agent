@@ -321,6 +321,11 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                       ...currentJob,
                       applicationPackage: {
                         ...pkg,
+                        coverLetter: coverLetterDraft,
+                        elevatorPitch: elevatorPitchDraft,
+                        tailoredBio: tailoredBioDraft,
+                        screeningQuestions: screeningDrafts,
+                        platformSpecific: platformDrafts,
                         candidateReviewRequired: false,
                         reviewConfirmedAt: new Date().toISOString(),
                       },
