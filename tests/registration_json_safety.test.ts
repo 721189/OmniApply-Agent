@@ -63,7 +63,7 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
     expect(data.error).toBe('Valid email is required');
   });
 
-  it('should return 400 with valid JSON when password is under 6 characters', async () => {
+  it('should return 400 with valid JSON when password is under 12 characters', async () => {
     const res = await fetch(`${serverUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -78,7 +78,7 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
     expect(res.headers.get('content-type')).toContain('application/json');
 
     const data = await res.json();
-    expect(data.error).toBe('Password must be at least 6 characters long');
+    expect(data.error).toBe('Password must be between 12 and 128 characters long');
   });
 
   it('should return 409 with valid JSON on duplicate email registration', async () => {
