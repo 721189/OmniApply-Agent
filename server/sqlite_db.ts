@@ -258,34 +258,34 @@ async function initSchema() {
   dbInstance.run('PRAGMA foreign_keys = ON;');
   runSqliteMigrations(dbInstance);
 
-  // Optional open-source demo seed for local preview environments (strictly no backdoor tokens)
-  const stmt = dbInstance.prepare('SELECT * FROM users WHERE email = ?;', ['alex.chen@example.org']);
+  // Optional local-only demo seed. Disabled unless explicitly enabled in development.
+  const stmt = dbInstance.prepare('SELECT * FROM users WHERE email = ?;', ['demo@example.org']);
   const hasDemo = stmt.step();
   stmt.free();
 
-  if (!hasDemo && process.env.NODE_ENV !== 'production') {
+  if (!hasDemo && process.env.NODE_ENV === 'development' && process.env.ENABLE_DEMO_SEED === 'true') {
     const demoPass = hashPassword('demo-secure-pass-2026');
     const now = new Date().toISOString();
     const savedUrls = JSON.stringify({
-      linkedin: 'https://linkedin.com/in/alexchen-dev',
-      github: 'https://github.com/alexchen-dev',
-      leetcode: 'https://leetcode.com/u/alexchen_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/alexchen_dev',
-      portfolio: 'https://alexchen.dev',
-      resumeText: 'Staff Full-Stack & Systems Engineer with experience in scalable distributed web applications, event queues, and AI architectures.',
+      linkedin: '',
+      github: '',
+      leetcode: '',
+      substack: '',
+      twitter: '',
+      portfolio: '',
+      resumeText: '',
     });
     dbInstance.run(
       `INSERT OR REPLACE INTO users (id, name, email, is_verified, title, location, avatar_url, verification_code, password_hash, password_salt, saved_urls, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
-        'usr-demo-alex',
-        'Alex Chen',
-        'alex.chen@example.org',
+        'usr-demo-local',
+        'Demo User',
+        'demo@example.org',
         1,
-        'Staff Full-Stack & Systems Engineer',
-        'San Francisco, CA',
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+        'Local development demo',
+        'Local development only',
+        '',
         null,
         demoPass.hash,
         demoPass.salt,
