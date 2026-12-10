@@ -28,8 +28,10 @@ export async function createApp() {
   app.use(express.json({
     limit: '10mb',
     verify: (req, _res, buffer) => {
-      // Preserve exact bytes for Razorpay webhook HMAC verification.
-      (req as any).rawBody = Buffer.from(buffer);
+      // Preserve exact bytes only for Razorpay webhook HMAC verification.
+      if (req.url?.includes('/razorpay/webhook')) {
+        (req as any).rawBody = Buffer.from(buffer);
+      }
     },
   }));
   app.use(express.urlencoded({ extended: true }));
