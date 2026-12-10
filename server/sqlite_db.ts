@@ -683,9 +683,10 @@ export class SQLiteDatabase {
     }
   }
 
-  async getAllTasks(): Promise<AgentTask[]> {
+  async getAllTasks(userId?: string): Promise<AgentTask[]> {
     const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
-    return rows.map((r) => JSON.parse(r.data_json));
+    const tasks = rows.map((r) => JSON.parse(r.data_json) as AgentTask);
+    return userId ? tasks.filter((task) => task.userId === userId) : tasks;
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
