@@ -29,7 +29,7 @@ export function isPubliclyRoutableAddress(address: string): boolean {
   const family = isIP(address);
   if (!family) return false;
   try {
-    return !blockedAddresses.check(address, family === 4 ? 'ipv4' : 'ipv6');
+    return !blockedAddresses.check(address);
   } catch {
     return false;
   }
@@ -625,16 +625,11 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
 
     if (res.ok) {
       const text = await res.text();
-      const titleMatches = text.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/g) || text.match(/<title>(.*?)<\/title>/g);
-      
+      const titleMatches = Array.from(text.matchAll(/<title>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([\\s\\S]*?))<\\/title>/gi));
       const articles: string[] = [];
-      if (titleMatches) {
-        for (const raw of titleMatches.slice(1, 4)) {
-          const cleanTitle = raw.replace(/<\/?title>/g, '').replace(/<!\[CDATA\[|\]\]>/g, '').trim();
-          if (cleanTitle && !cleanTitle.includes('Substack')) {
-            articles.push(cleanTitle);
-          }
-        }
+      for (const match of titleMatches.slice(1, 4)) {
+        const cleanTitle = (match[1] || match[2] || '').trim();
+        if (cleanTitle && !cleanTitle.includes('Substack')) articles.push(cleanTitle);
       }
 
       return {
