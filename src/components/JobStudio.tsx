@@ -117,7 +117,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
               Application Generator Studio
             </h1>
             <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Select your target platform (Wellfound, LinkedIn, Internshala, or Greenhouse/ATS) and provide the job requirements. The agent crafts high-conversion cover letters, founder notes, recruiter InMails, screening Q&A answers, and an ATS alignment report.
+              Select a target platform and provide the actual job requirements. OmniApply prepares editable cover letters, recruiter notes, and screening-answer drafts with candidate review required. Keyword review is not an ATS score or compatibility certification.
             </p>
           </div>
 
