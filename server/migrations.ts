@@ -349,7 +349,7 @@ export async function runPgMigrations(pool: Pool): Promise<MigrationRecord[]> {
   const client = await pool.connect();
   // Session-scoped lock serializes schema creation and migration-version reads
   // across app instances and concurrent test workers using the same database.
-  const migrationLockId = 741852963n;
+  const migrationLockId = '741852963';
   let lockAcquired = false;
   try {
     await client.query('SELECT pg_advisory_lock($1::bigint)', [migrationLockId.toString()]);
