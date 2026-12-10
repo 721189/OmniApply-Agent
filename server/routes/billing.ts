@@ -281,6 +281,7 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
     }
 
     return res.status(201).json({
+      success: true,
       id,
       orderId: providerOrder.id,
       amount: amountMinor,
