@@ -32,7 +32,7 @@ describe('Cross-account API authorization matrix', () => {
 
     const ownerId = owner.user.id;
     const otherHeaders = { Authorization: `Bearer ${other.token}` };
-    const ownerHeaders = { Authorization: `Bearer ${owner.token}` };
+    const otherId = other.user.id;
 
     await db.saveAnalysis({
       userId: ownerId,
