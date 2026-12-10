@@ -331,8 +331,9 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
   }
 
   dbInstance!.run(sql, params);
+  const changes = dbInstance!.getRowsModified();
   persistDb();
-  return { lastID: 0, changes: 1 };
+  return { lastID: 0, changes };
 }
 
 async function getSql<T = any>(sql: string, params: any[] = []): Promise<T | undefined> {
