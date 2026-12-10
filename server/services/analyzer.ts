@@ -281,11 +281,21 @@ Return a valid JSON object matching this schema strictly:
       });
     }
 
+    const retrievedSourceSummary = [
+      ghScrape.success ? `GitHub public profile data retrieved; ${ghScrape.totalRepos} repositories reported by the source.` : '',
+      lcScrape.success ? `LeetCode public profile data retrieved; ${lcScrape.metrics.totalSolved} solved problems reported by the source.` : '',
+      subScrape.success ? `Substack source data retrieved; ${subScrape.notableArticles.length} article records returned.` : '',
+      portfolioScrape?.success ? `Portfolio content retrieved from ${urls.portfolio}.` : '',
+      urls.resumeText?.trim() ? 'Candidate-provided resume/background text was supplied.' : '',
+    ].filter(Boolean);
+
     const result: CandidateAnalysis = {
       id: `analysis-${Date.now()}`,
       fullName: userName,
-      tagline: parsed.tagline || (portfolioScrape?.success && portfolioScrape.title ? `Portfolio evidence: ${portfolioScrape.title}` : `${userName} — candidate profile pending evidence review`),
-      executiveSummary: parsed.executiveSummary || 'No profile content was successfully retrieved. Add a resume or accessible public profile to produce an evidence-based candidate summary.',
+      tagline: 'Source-derived profile signals — candidate review required',
+      executiveSummary: retrievedSourceSummary.length > 0
+        ? `${retrievedSourceSummary.join(' ')} These signals do not establish employment history, seniority, independently assessed proficiency, or business impact.`
+        : 'No profile content was successfully retrieved. Add resume/background text or accessible supported public profiles to produce source-derived evidence.',
       experienceLevel: 'Not established from available evidence',
       skillsMatrix,
       verifiedEvidence,
@@ -323,7 +333,7 @@ Return a valid JSON object matching this schema strictly:
       substackInsights: {
         handle: subScrape.success ? subScrape.handle : '',
         publicationTopics: subScrape.success ? subScrape.publicationTopics : [],
-        technicalDepthScore: subScrape.success ? subScrape.technicalDepthScore : 0,
+        technicalDepthScore: 0,
         notableArticles: subScrape.success ? subScrape.notableArticles : [],
       },
       twitterSignals: {
