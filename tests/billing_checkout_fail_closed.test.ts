@@ -263,6 +263,19 @@ describe('Paid checkout fail-closed contract', () => {
     }
   });
 
+  it('does not expose internal Razorpay payment or order identifiers in subscription responses', async () => {
+    const response = await fetch(`${baseUrl}/api/billing/subscription`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).not.toHaveProperty('razorpayPaymentId');
+    expect(body).not.toHaveProperty('razorpayOrderId');
+    expect(body).toHaveProperty('tier');
+    expect(body).toHaveProperty('limits');
+  });
+
   it('requires an authenticated account before checkout', async () => {
     const response = await fetch(`${baseUrl}/api/billing/razorpay/create-order`, {
       method: 'POST',
