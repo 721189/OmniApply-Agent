@@ -211,6 +211,9 @@ Company: ${currentJob.companyName}
 Target Board: ${currentJob.targetPlatform.toUpperCase()}
 Generated: ${new Date(currentJob.createdAt).toLocaleDateString()}
 ATS Match Score: Not scored (no validated benchmark)
+Candidate Review: ${requiresCandidateReview ? 'REQUIRED BEFORE SUBMISSION' : 'CONFIRMED'}
+Draft Warnings:
+- ${(pkg.draftWarnings || ['Confirm every factual claim and replace all required-input placeholders before sending.']).join('\n- ')}
 
 -----------------------------------------------------
 1. ELEVATOR PITCH & TAILORED BIO
