@@ -199,6 +199,23 @@ describe('Resume Generator Factual Grounding & Anti-Fabrication Tests', () => {
     );
   });
 
+  it('should not invent technologies or company research in follow-up templates', () => {
+    const candidate = {
+      fullName: 'Taylor Candidate',
+      githubMetrics: { username: '', topLanguages: [], featuredRepos: [] },
+      skillsMatrix: [],
+      portfolioDetails: undefined,
+    } as unknown as CandidateAnalysis;
+
+    const sequence = generateFollowUpSequence(candidate, 'Engineer', 'Example Co');
+    expect(sequence.emails[0].body).not.toContain('TypeScript');
+    expect(sequence.emails[0].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[1].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[2].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[2].body).not.toContain('I put together');
+    expect(sequence.emails[2].callToAction).toContain('Do not send unless');
+  });
+
   it('should generate factual follow-up sequences without fake handles', () => {
     const candidate: CandidateAnalysis = {
       id: 'candidate-1',
