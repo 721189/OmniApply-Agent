@@ -57,6 +57,27 @@ describe('Razorpay & Doodle Integration Service', () => {
     expect(verifyRazorpayWebhookSignature(rawBody, signature, undefined)).toBe(false);
   });
 
+  it('accepts a valid HMAC for a correctly formatted Razorpay order and payment ID', () => {
+    const previousKey = process.env.RAZORPAY_KEY_ID;
+    const previousSecret = process.env.RAZORPAY_KEY_SECRET;
+    const secret = 'valid-test-secret';
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_valid_key';
+    process.env.RAZORPAY_KEY_SECRET = secret;
+    try {
+      const orderId = 'order_Abc123456789';
+      const paymentId = 'pay_Xyz987654321';
+      const signature = createHmac('sha256', secret)
+        .update(`${orderId}|${paymentId}`)
+        .digest('hex');
+      expect(verifyRazorpayPaymentSignature(orderId, paymentId, signature)).toBe(true);
+    } finally {
+      if (previousKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = previousKey;
+      if (previousSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = previousSecret;
+    }
+  });
+
   it('must reject synthetic sandbox signatures', () => {
     expect(verifyRazorpayPaymentSignature(
       'order_sandbox_12345',
