@@ -146,7 +146,9 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
   it('never exposes verification codes in production registration or resend responses', async () => {
     const originalNodeEnv = process.env.NODE_ENV;
     const originalResendKey = process.env.RESEND_API_KEY;
+    const originalJwtSecret = process.env.JWT_SECRET;
     process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = 'test-only-production-secret-for-otp-regression';
     delete process.env.RESEND_API_KEY;
     const email = `production-otp-${Date.now()}@example.com`;
 
@@ -189,6 +191,8 @@ describe('Registration Endpoint JSON Safety & Error Handling Suite', () => {
       else process.env.NODE_ENV = originalNodeEnv;
       if (originalResendKey === undefined) delete process.env.RESEND_API_KEY;
       else process.env.RESEND_API_KEY = originalResendKey;
+      if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = originalJwtSecret;
     }
   });
 
