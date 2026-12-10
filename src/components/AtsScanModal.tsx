@@ -27,39 +27,29 @@ interface AtsScanModalProps {
   initialResumeText?: string;
 }
 
-const SAMPLE_RESUME = `Alex Chen | Full Stack Engineer | San Francisco, CA
-alex.chen.dev@gmail.com | github.com/alexchen-dev
+const SAMPLE_RESUME = `[DEMO ONLY — REPLACE WITH YOUR ACTUAL RESUME]
 
-SUMMARY:
-Results-driven software engineer with 4+ years of experience building resilient web applications, distributed APIs, and real-time backend microservices in TypeScript, React, and Node.js.
+Name: [Your name]
+Summary: [Add a factual summary based on your own experience]
+Experience:
+- [Employer, role, dates, responsibilities, and outcomes you can verify]
+Projects:
+- [Project name, source link, your personal contribution, and evidence]
+Skills:
+- [List technologies you have actually used]
 
-EXPERIENCE:
-Software Engineer | CloudScale Systems (2023 - Present)
-- Designed and maintained high-throughput ingestion pipelines handling 50k+ daily events using Node.js and PostgreSQL.
-- Decreased p95 API response times by 32% via Redis caching layer and SQL query optimization.
-- Collaborated closely with cross-functional product and security teams to ship RBAC multi-tenant workspaces.
+This is a placeholder template, not a real candidate profile.`;
 
-Full Stack Developer | NexaFlow Technologies (2021 - 2023)
-- Built responsive client dashboards using React, TypeScript, and Tailwind CSS, increasing daily active user engagement by 24%.
-- Migrated legacy REST endpoints to modular GraphQL services with automated integration testing.
+const SAMPLE_JOB = `[DEMO ONLY — REPLACE WITH A REAL JOB DESCRIPTION]
 
-EDUCATION & SKILLS:
-B.S. in Computer Science, UC Davis (2021)
-Languages: TypeScript, JavaScript, Python, SQL, HTML/CSS
-Frameworks & Tools: React, Next.js, Node.js, Express, Docker, PostgreSQL, Redis, Jest, Git`;
-
-const SAMPLE_JOB = `Senior Software Engineer (Full Stack) - Payments Infrastructure
-Stripe | San Francisco, CA (Hybrid)
-
-About the Role:
-We are looking for an experienced Full Stack Engineer to architect and expand our global payments processing engine and developer-facing APIs. You will work across the stack to build resilient, distributed systems that process billions in global commerce.
-
+Role: Software Engineer
+Company: [Company name]
 Requirements:
-- 4+ years of professional full-stack development experience with modern TypeScript/JavaScript and backend services (Node.js, Go, or Java).
-- Strong experience with relational databases (PostgreSQL/MySQL), transaction isolation, and high-volume data modeling.
-- Solid understanding of distributed systems, idempotency, event-driven architectures (Kafka/RabbitMQ), and API security.
-- Track record of designing intuitive frontend developer tools in React and TypeScript.
-- Strong product intuition and ability to lead end-to-end technical execution.`;
+- [Copy exact requirements from the actual job posting]
+- [Add required technologies and experience]
+- [Add responsibilities and qualifications]
+
+This is a placeholder template, not a live job posting.`;
 
 export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   isOpen,
@@ -67,11 +57,11 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   onApplyDossier,
   initialResumeText,
 }) => {
-  const [candidateName, setCandidateName] = useState('Alex Chen');
-  const [targetRole, setTargetRole] = useState('Senior Full Stack Engineer');
-  const [companyName, setCompanyName] = useState('Stripe');
-  const [resumeText, setResumeText] = useState(initialResumeText || SAMPLE_RESUME);
-  const [jobDescription, setJobDescription] = useState(SAMPLE_JOB);
+  const [candidateName, setCandidateName] = useState('');
+  const [targetRole, setTargetRole] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [resumeText, setResumeText] = useState(initialResumeText || '');
+  const [jobDescription, setJobDescription] = useState('');
   
   const [isScanning, setIsScanning] = useState(false);
   const [scanStage, setScanStage] = useState('');
@@ -81,9 +71,9 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   if (!isOpen) return null;
 
   const handleLoadSample = () => {
-    setCandidateName('Alex Chen');
-    setTargetRole('Senior Full Stack Engineer');
-    setCompanyName('Stripe');
+    setCandidateName('Demo Candidate');
+    setTargetRole('Software Engineer (Demo)');
+    setCompanyName('Example Company');
     setResumeText(SAMPLE_RESUME);
     setJobDescription(SAMPLE_JOB);
     setScanResult(null);
