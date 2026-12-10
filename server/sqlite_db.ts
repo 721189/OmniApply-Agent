@@ -449,14 +449,14 @@ export class SQLiteDatabase {
 
   async recordPaymentWebhookEvent(input: {
     id: string; providerEventId: string; eventType: string;
-    paymentOrderId?: string; payloadSha256: string;
+    providerOrderId?: string; payloadSha256: string;
   }): Promise<boolean> {
     const result = await runSql(
       `INSERT INTO payment_webhook_events
         (id, provider, provider_event_id, event_type, payment_order_id, payload_sha256, processing_status)
-       VALUES (?, 'razorpay', ?, ?, ?, ?, 'received')
+       VALUES (?, 'razorpay', ?, ?, (SELECT id FROM payment_orders WHERE provider_order_id = ?), ?, 'received')
        ON CONFLICT (provider_event_id) DO NOTHING`,
-      [input.id, input.providerEventId, input.eventType, input.paymentOrderId || null, input.payloadSha256]
+      [input.id, input.providerEventId, input.eventType, input.providerOrderId || null, input.payloadSha256]
     );
     return result.changes === 1;
   }
