@@ -88,7 +88,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
       } else {
         setLiveScrapeStatus((prev) => ({
           ...prev,
-          [platform]: { checking: false, success: false, details: 'Offline fallback active' },
+          [platform]: { checking: false, success: false, details: 'Source could not be retrieved' },
         }));
       }
     } catch (err) {
@@ -151,7 +151,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-white">Platform Profiles & URLs</h2>
-                <p className="text-[11px] text-slate-400">Manage your connected social & code profiles</p>
+                <p className="text-[11px] text-slate-400">Enter supported source URLs and optional profile references</p>
               </div>
             </div>
             <span className="text-[10px] px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full font-medium">
@@ -165,7 +165,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
                 <span className="flex items-center gap-1.5">
                   <Linkedin className="h-3.5 w-3.5 text-blue-400" />
-                  <span>LinkedIn Profile</span>
+                  <span>LinkedIn Profile (reference only; not ingested)</span>
                 </span>
                 <span className="text-[10px] text-slate-500">Public profile URL</span>
               </label>
@@ -287,7 +287,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
                 <span className="flex items-center gap-1.5">
                   <Twitter className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Twitter / X Profile</span>
+                  <span>Twitter / X Profile (reference only; not ingested)</span>
                 </span>
                 <span className="text-[10px] text-slate-500">#buildinpublic Signals</span>
               </label>
