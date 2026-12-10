@@ -26,45 +26,9 @@ import {
   Sliders,
   AlertCircle
 } from 'lucide-react';
-import { ProfileUrls, CandidateAnalysis, AgentTask, SampleProfilePreset } from '../types';
+import { ProfileUrls, CandidateAnalysis, AgentTask } from '../types';
 import { apiFetch } from '../utils/apiClient';
-import * as MockData from '../data/mockProfiles';
 
-const FALLBACK_PROFILE_PRESETS: SampleProfilePreset[] = [
-  {
-    id: 'preset-alex',
-    name: 'Alex Chen',
-    role: 'Staff Full-Stack & AI Systems Engineer',
-    urls: {
-      linkedin: 'https://linkedin.com/in/alexchen-dev',
-      github: 'https://github.com/alexchen-dev',
-      leetcode: 'https://leetcode.com/u/alexchen_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/alexchen_dev',
-      portfolio: 'https://alexchen.dev',
-      resumeText: 'Experienced Staff Full-Stack & AI Systems Engineer with 6+ years architecting high-throughput distributed systems, vector retrieval engines, agentic LLM pipelines, and production React applications. Proficient in TypeScript, React, Node.js, Go, Python, PostgreSQL, and Docker.',
-    },
-  },
-  {
-    id: 'preset-backend',
-    name: 'Elena Rostova',
-    role: 'Principal Distributed Systems Engineer',
-    urls: {
-      linkedin: 'https://linkedin.com/in/elena-rostova-systems',
-      github: 'https://github.com/erostova-core',
-      leetcode: 'https://leetcode.com/u/rostova_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/elena_systems',
-      portfolio: 'https://elena-systems.io',
-      resumeText: 'Principal Systems Architect specializing in sub-millisecond query engines, distributed consensus (Raft/Paxos), Postgres optimization, and cloud-native infrastructure.',
-    },
-  },
-];
-
-export const SAMPLE_PROFILE_PRESETS: SampleProfilePreset[] =
-  (MockData as any).SAMPLE_PROFILE_PRESETS && Array.isArray((MockData as any).SAMPLE_PROFILE_PRESETS) && (MockData as any).SAMPLE_PROFILE_PRESETS.length > 0
-    ? (MockData as any).SAMPLE_PROFILE_PRESETS
-    : FALLBACK_PROFILE_PRESETS;
 
 interface ProfileHubProps {
   urls: ProfileUrls;
@@ -87,16 +51,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   onProceedToStudio,
   userName,
 }) => {
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('preset-fullstack');
   const [skillSearch, setSkillSearch] = useState('');
   const [activeSkillCategory, setActiveSkillCategory] = useState<string>('all');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [liveScrapeStatus, setLiveScrapeStatus] = useState<{ [key: string]: { checking?: boolean; success?: boolean; details?: string } }>({});
-
-  const handleApplyPreset = (preset: SampleProfilePreset) => {
-    setSelectedPresetId(preset.id || preset.name);
-    setUrls(preset.urls);
-  };
 
   const handleUrlChange = (platform: keyof ProfileUrls, value: string) => {
     setUrls((prev) => ({
@@ -175,34 +133,9 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             </p>
           </div>
 
-          {/* Quick Presets */}
-          <div className="bg-slate-950/80 border border-slate-800 p-4 rounded-2xl shrink-0">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-300 mb-2.5">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span>Load 1-Click Profile Preset:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(SAMPLE_PROFILE_PRESETS || []).map((preset, idx) => {
-                const presetKey = preset.id || `preset-${idx}`;
-                const roleLabel = preset.role ? ` (${preset.role.split(' ')[0]})` : '';
-                return (
-                  <button
-                    key={presetKey}
-                    onClick={() => handleApplyPreset(preset)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
-                      selectedPresetId === (preset.id || preset.name)
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                        : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    {preset.name}{roleLabel}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+            Add your own supported profile URLs or resume/background text. No sample candidate identity or third-party profile is preloaded.
           </div>
-        </div>
-      </div>
 
       {/* Grid: 1. URL Input & Scraping Engine | 2. Live Task Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -803,7 +736,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               </div>
               <h3 className="text-base font-bold text-white">Candidate Footprint Not Yet Synthesized</h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Click &quot;Ingest &amp; Synthesize Profile Dossier&quot; on the left or choose one of our 1-click candidate presets above to parse and correlate your full engineering footprint.
+                Add your own supported source URLs or resume/background text, then run analysis. Only successfully retrieved source content contributes to structured evidence.
               </p>
               <button
                 onClick={onRunAnalysis}
