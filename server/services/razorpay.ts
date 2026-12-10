@@ -74,7 +74,7 @@ export function getRazorpayConfig(): RazorpayConfig {
   ).trim();
 
   return {
-    keyId: isConfigured ? keyId : 'rzp_test_omniapply_preview',
+    keyId,
     keySecret: isConfigured ? keySecret : 'rzp_test_secret_preview',
     isConfigured,
     isSandbox: !isConfigured,
