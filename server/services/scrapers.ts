@@ -260,11 +260,19 @@ export function extractUsernameFromUrl(url: string, platform: 'github' | 'leetco
     return match ? match[1] : (clean.startsWith('http') ? '' : clean.replace(/^@/, ''));
   }
   if (platform === 'substack') {
-    const match = clean.match(/(?:https?:\/\/)?([a-zA-Z0-9_-]+)\.substack\.com/i);
-    if (match) return match[1];
-    const match2 = clean.match(/substack\.com\/@([a-zA-Z0-9_-]+)/i);
-    if (match2) return match2[1];
-    return clean.startsWith('http') ? '' : clean.replace(/^@/, '');
+    try {
+      const parsed = new URL(clean.startsWith('http') ? clean : `https://${clean}`);
+      const host = parsed.hostname.toLowerCase();
+      const publication = host.match(/^([a-z0-9_-]+)\\.substack\\.com$/);
+      if (publication) return publication[1];
+      if (host === 'substack.com') {
+        const handle = parsed.pathname.match(/^\\/@([a-zA-Z0-9_-]+)/);
+        return handle ? handle[1] : '';
+      }
+      return '';
+    } catch {
+      return /^[a-zA-Z0-9_-]+$/.test(clean.replace(/^@/, '')) ? clean.replace(/^@/, '') : '';
+    }
   }
   if (platform === 'twitter') {
     const match = clean.match(/(?:twitter|x)\.com\/([a-zA-Z0-9_]+)/i);
@@ -670,9 +678,9 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
   }
 
   try {
-    const rssUrl = urlOrHandle.includes('http')
-      ? `${urlOrHandle.replace(/\/$/, '')}/feed`
-      : `https://${handle}.substack.com/feed`;
+    // Always fetch the canonical Substack host derived from a validated handle.
+    // Never append /feed to a user-supplied URL or follow arbitrary redirects.
+    const rssUrl = `https://${handle}.substack.com/feed`;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -680,12 +688,14 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
     const res = await fetch(rssUrl, {
       headers: { 'User-Agent': 'OmniApply-Career-AI-Engine/1.0' },
       signal: controller.signal,
+      redirect: 'error',
     });
 
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const text = await res.text();
+      if (text.length > 1_000_000) throw new Error('Substack feed exceeds the 1 MB limit.');
       const titleMatches = Array.from(text.matchAll(/<title>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/title>/gi));
       const articles: string[] = [];
       for (const match of titleMatches.slice(1, 4)) {
