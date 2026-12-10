@@ -25,7 +25,13 @@ export async function createApp() {
     return suppliedBuffer.length === expectedBuffer.length && timingSafeEqual(suppliedBuffer, expectedBuffer);
   };
 
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({
+    limit: '10mb',
+    verify: (req, _res, buffer) => {
+      // Preserve exact bytes for Razorpay webhook HMAC verification.
+      (req as any).rawBody = Buffer.from(buffer);
+    },
+  }));
   app.use(express.urlencoded({ extended: true }));
 
   // --- Observability & Request Correlation Middleware ---
