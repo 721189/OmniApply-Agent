@@ -286,7 +286,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 >
                   <span>Quarterly Pass</span>
                   <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 text-[10px] rounded font-bold">
-                    Save 20%
+                    Save 16%
                   </span>
                 </button>
               </div>
@@ -384,9 +384,9 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 
                   <div className="flex items-baseline gap-1 mb-1">
                     <span className="text-3xl font-extrabold text-white">
-                      {billingCycle === 'monthly' ? '₹1,999' : '₹1,599'}
+                      {billingCycle === 'monthly' ? '₹1,999' : '₹4,999'}
                     </span>
-                    <span className="text-xs text-slate-400">/ month</span>
+                    <span className="text-xs text-slate-400">{billingCycle === 'monthly' ? '/ month' : '/ quarter'}</span>
                   </div>
                   
                   <div className="mb-4">
