@@ -165,4 +165,85 @@ describe('Cross-account API authorization matrix', () => {
     expect(stored?.passwordHash).not.toBe('attacker-controlled');
     expect(stored?.tokenVersion).not.toBe(999);
   });
+
+  it('serializes competing task-ID claims so exactly one account can own the task', async () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const first = await db.createUser('Task Race A', `task-race-a-${suffix}@example.org`, 'StrongPass123!');
+    const second = await db.createUser('Task Race B', `task-race-b-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(first.user.email, first.code);
+    await db.verifyEmail(second.user.email, second.code);
+    const taskId = `shared-task-${suffix}`;
+    const makeTask = (userId: string) => ({
+      taskId,
+      userId,
+      type: 'profile_analysis',
+      status: 'queued',
+      progress: 0,
+      currentStage: 'Queued',
+      workerId: 'race-test',
+      createdAt: new Date().toISOString(),
+      logs: [],
+    } as any);
+
+    const outcomes = await Promise.allSettled([
+      db.saveTask(makeTask(first.user.id)),
+      db.saveTask(makeTask(second.user.id)),
+    ]);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
+    const firstOwns = Boolean(await db.getTaskForUser(taskId, first.user.id));
+    const secondOwns = Boolean(await db.getTaskForUser(taskId, second.user.id));
+    expect(Number(firstOwns) + Number(secondOwns)).toBe(1);
+  });
+
+  it('revokes a logged-out session and atomically purges account-owned records', async () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const account = await db.createUser('Deletion Owner', `deletion-owner-${suffix}@example.org`, 'StrongPass123!');
+    await db.verifyEmail(account.user.email, account.code);
+    const userId = account.user.id;
+    const jobId = `deletion-job-${suffix}`;
+    const taskId = `deletion-task-${suffix}`;
+
+    await db.saveJob({
+      id: jobId,
+      userId,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      jobTitle: 'Deletion Test Role',
+      companyName: 'Deletion Test Co',
+      targetPlatform: 'wellfound',
+      jobDescription: 'Private record',
+      status: 'prepared',
+      applicationPackage: {} as any,
+    } as any);
+    await db.saveTask({
+      taskId,
+      userId,
+      type: 'profile_analysis',
+      status: 'completed',
+      progress: 100,
+      currentStage: 'Complete',
+      workerId: 'deletion-test',
+      createdAt: new Date().toISOString(),
+      logs: [],
+    } as any);
+    await db.addChatMessage(userId, 'user', 'private account chat');
+    await db.logActivity(userId, 'test', 'security', 'private account activity');
+
+    const logout = await fetch(`${serverUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${account.token}` },
+    });
+    expect(logout.status).toBe(200);
+    expect(await db.getUserIdFromToken(account.token)).toBeUndefined();
+
+    const deleted = await db.deleteUserAccount(userId);
+    expect(deleted).toBe(true);
+    expect(await db.getUserById(userId)).toBeUndefined();
+    expect(await db.getJobForUser(jobId, userId)).toBeUndefined();
+    expect(await db.getAllTasks(userId)).toEqual([]);
+    expect(await db.getChatHistory(userId)).toEqual([]);
+    expect(await db.getActivityLogs(userId)).toEqual([]);
+  });
+
 });
