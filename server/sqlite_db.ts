@@ -852,18 +852,16 @@ export class SQLiteDatabase {
       return undefined;
     }
 
-    // Check if token exists in active database tokens (if explicitly deleted/logged out)
-    try {
-      const tokenRow = await getSql<{ user_id: string }>(
-        'SELECT user_id FROM user_tokens WHERE token = ?;',
-        [token]
-      );
-      if (!tokenRow) {
-        this.userTokensMap.delete(token);
-        return undefined;
-      }
-    } catch (e) {
-      // Continue if table lookup transiently fails
+    // A signed token is not sufficient by itself: it must also exist in the
+    // durable active-session ledger. Database errors intentionally propagate so
+    // callers fail closed instead of accepting a session during an outage.
+    const tokenRow = await getSql<{ user_id: string }>(
+      'SELECT user_id FROM user_tokens WHERE token = ?;',
+      [token]
+    );
+    if (!tokenRow || tokenRow.user_id !== user.id) {
+      this.userTokensMap.delete(token);
+      return undefined;
     }
 
     this.userTokensMap.set(token, user.id);
@@ -1297,11 +1295,10 @@ export class SQLiteDatabase {
   }
 
   async revokeToken(token: string): Promise<boolean> {
+    // Do not report successful logout if durable revocation failed.
+    const result = await runSql('DELETE FROM user_tokens WHERE token = ?;', [token]);
     this.userTokensMap.delete(token);
-    try {
-      await runSql('DELETE FROM user_tokens WHERE token = ?;', [token]);
-    } catch (e) {}
-    return true;
+    return result.changes > 0;
   }
 
   async revokeAllUserSessions(userId: string): Promise<boolean> {
@@ -1317,13 +1314,56 @@ export class SQLiteDatabase {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
-    await this.deleteTasksForUser(userId);
-    await runSql('DELETE FROM users WHERE id = ?;', [userId]);
-    await runSql('DELETE FROM user_tokens WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM candidate_analyses WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM job_applications WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM chat_messages WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM activity_logs WHERE user_id = ?;', [userId]);
+    if (!userId || typeof userId !== 'string') {
+      throw new Error('A valid account ID is required.');
+    }
+    await getDb();
+
+    const statements = [
+      'DELETE FROM user_tokens WHERE user_id = ?;',
+      'DELETE FROM candidate_analyses WHERE user_id = ?;',
+      'DELETE FROM job_applications WHERE user_id = ?;',
+      'DELETE FROM agent_tasks WHERE user_id = ?;',
+      'DELETE FROM chat_messages WHERE user_id = ?;',
+      'DELETE FROM activity_logs WHERE user_id = ?;',
+      'DELETE FROM users WHERE id = ?;',
+    ];
+
+    // Account deletion is one transaction in both supported database engines.
+    // Financial ledger retention follows the payment-provider/legal retention policy;
+    // payment_orders are currently removed by their declared user FK cascade.
+    if (pgPool) {
+      const client = await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        for (const statement of statements) {
+          await client.query(convertParamsForPg(statement), [userId]);
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    } else {
+      dbInstance!.run('BEGIN TRANSACTION');
+      try {
+        for (const statement of statements) {
+          dbInstance!.run(statement, [userId]);
+        }
+        dbInstance!.run('COMMIT');
+        persistDb();
+      } catch (error) {
+        dbInstance!.run('ROLLBACK');
+        persistDb();
+        throw error;
+      }
+    }
+
+    for (const [token, ownerId] of this.userTokensMap.entries()) {
+      if (ownerId === userId) this.userTokensMap.delete(token);
+    }
     return true;
   }
 
