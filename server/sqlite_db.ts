@@ -1234,7 +1234,7 @@ export class SQLiteDatabase {
   }
 
   public sanitizeUser(user: StoredUser): UserAccount {
-    const { passwordHash, passwordSalt, verificationCode, verificationCodeExpiresAt, savedUrls, ...rest } = user;
+    const { passwordHash, passwordSalt, verificationCode, verificationCodeExpiresAt, savedUrls, subscriptionPaymentOrderId, ...rest } = user;
     return rest;
   }
 }
