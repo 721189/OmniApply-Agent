@@ -45,12 +45,12 @@ flowchart TD
         GH["GitHub REST API<br/>• Repos & PRs<br/>• Language AST<br/>• Commit cadence"]
         LC["LeetCode GraphQL<br/>• DSA Percentiles<br/>• Tag Breakdown<br/>• Solved Totals"]
         SS["Substack RSS<br/>• Technical Essays<br/>• Architecture Posts<br/>• Voice DNA"]
-        LI["LinkedIn / Portfolio<br/>• Work Experience<br/>• Education & Bio<br/>• Career Timeline"]
+        PF["Candidate-provided resume text / public portfolio<br/>• Retrieved page content<br/>• Parsed projects and skills<br/>• Source URLs and evidence snippets"]
     end
 
     subgraph NormalizationEngine["2. Candidate Intelligence Core"]
         NORM["Signal Sanitizer & Scraper Fallback"]
-        DOSSIER["Unified Candidate Dossier<br/>• Verified Skills Matrix<br/>• STAR Project Bullets<br/>• Authentic Code Citations"]
+        DOSSIER["Candidate Dossier<br/>• Retrieved source signals<br/>• Source-linked evidence snippets<br/>• AI-generated narrative requires review"]
     end
 
     subgraph JobAnalysis["3. Job Posting Analysis"]
@@ -74,7 +74,7 @@ flowchart TD
     GH --> NORM
     LC --> NORM
     SS --> NORM
-    LI --> NORM
+    PF --> NORM
     NORM --> DOSSIER
 
     JD --> PARSE --> GAP
@@ -123,40 +123,18 @@ sequenceDiagram
 
 ---
 
-### 3. Razorpay Checkout & Doodle Advisory Flow
+### 3. Billing & Advisory Status
+
+Customer-facing paid checkout is currently disabled. The payment backend has order, verification, webhook, and subscription safeguards under development, but there is no approved end-to-end sandbox release yet. Do not present paid plans as purchasable.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Candidate as Candidate
-    participant UI as Pricing & Booking Modal
-    participant Backend as Express Commerce API
-    participant Razorpay as Razorpay API Gateway
-    participant Doodle as Doodle Calendar Sync
-
-    Candidate->>UI: Select Plan (Starter / Pro / Career Suite)
-    UI->>Backend: POST /api/razorpay/create-order { tier, currency, cycle }
-    Backend->>Razorpay: Initialize Order (INR / USD with HMAC signature key)
-    Razorpay-->>Backend: Order Object (id, amount, currency)
-    Backend-->>UI: Order Metadata + Checkout Configuration
-    UI->>Candidate: Open Razorpay Modal (UPI, Netbanking, Cards)
-    
-    Candidate->>UI: Authorize Payment
-    UI->>Backend: POST /api/razorpay/verify-payment { order_id, payment_id, signature }
-    Backend->>Backend: Constant-Time HMAC-SHA256 Signature Verification
-    Backend->>Backend: Upgrade User Subscription Tier in Database
-    Backend-->>UI: 200 OK + Instant Feature Unlock
-
-    opt 1:1 Executive Advisory (Doodle)
-        Candidate->>UI: Schedule 1:1 Offer Strategy Session
-        UI->>Backend: POST /api/doodle/book-session { name, email, targetRole, timeSlot }
-        Backend->>Doodle: Create Calendar Reservation & Sync RFC 5545 .ICS
-        Backend-->>UI: 200 OK + Confirmation & Calendar Invite
-        UI-->>Candidate: Display Google/Apple Calendar Add Button
-    end
+flowchart TD
+    USER["User selects a paid plan"] --> BLOCK["Checkout remains disabled"]
+    BLOCK --> NOCHARGE["No customer charge is initiated"]
+    ADMIN["Engineering validation"] --> SANDBOX["Razorpay sandbox E2E still required"]
+    SANDBOX --> APPROVAL["Explicit release approval required"]
+    USER --> ADVISORY["Optional external Doodle booking link"]
 ```
-
----
 
 ### 4. Job Application State Machine
 
@@ -196,7 +174,7 @@ stateDiagram-v2
 | **Hallucination Prevention** | ❌ High (Invented metrics & jobs) | ✅ Strict Grounding on public profiles | Prevents awkward interview situations where you cannot defend your resume. |
 | **Platform Pitch Specialization** | ❌ Generic cover letter output | ✅ Wellfound, LinkedIn, Internshala, ATS | Tailors length, tone, and format to each platform's culture. |
 | **ATS OCR Structure** | ⚠️ Often introduces tables/columns | ✅ Single-column resume formatting | Designed to be ATS-friendly; compatibility must be checked against each employer's system. |
-| **Follow-up Timing** | ❌ None | ✅ 4-Stage Cadence + RFC 5545 `.ics` | Automatically populates follow-up reminders in your calendar. |
+| **Follow-up Timing** | ❌ None | ✅ 4-Stage Cadence + RFC 5545 `.ics` | Provides an `.ics` file that the user can choose to import into a calendar. |
 | **Offer Negotiation Model** | ⚠️ Generic tips | ✅ Levels.fyi Percentiles + 409A Equity math | Evaluates tax, vesting cliffs, and startup dilution scenarios. |
 | **Data Controls** | Depends on the provider | ✅ Account export and deletion endpoints | Export and deletion features exist; legal compliance and end-to-end deletion coverage still require independent validation. |
 
@@ -266,8 +244,8 @@ stateDiagram-v2
 - `DELETE /api/jobs/:id` — Remove job application record.
 
 ### Payments & Advisory
-- `POST /api/razorpay/create-order` — Create Razorpay checkout order.
-- `POST /api/razorpay/verify-payment` — Verify payment HMAC signature and activate subscription.
+- `POST /api/razorpay/create-order` — Disabled behind a source-controlled release gate; not available for customer checkout.
+- `POST /api/razorpay/verify-payment` — Payment verification path under review; paid checkout remains disabled.
 - `POST /api/doodle/book-session` — Schedule 1:1 advisory session with calendar sync.
 
 ### Authentication & Account Security
