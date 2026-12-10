@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { db } from '../db';
 
 export const parseCookies = (req: Request): Record<string, string> => {
@@ -60,12 +61,12 @@ export const getUserFromReq = async (req: Request) => {
 
 export const getOrSetGuestId = (req: Request, res: Response): string => {
   const cookies = parseCookies(req);
-  if (cookies.omniapply_guest_id) {
+  if (cookies.omniapply_guest_id && /^guest_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cookies.omniapply_guest_id)) {
     return cookies.omniapply_guest_id;
   }
-  const guestId = `guest_${Math.random().toString(36).substring(2, 10)}_${Date.now()}`;
+  const guestId = `guest_${randomUUID()}`;
   const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
-  const cookieStr = `omniapply_guest_id=${guestId}; Path=/; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
+  const cookieStr = `omniapply_guest_id=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
   const existing = res.getHeader('Set-Cookie');
   if (Array.isArray(existing)) {
