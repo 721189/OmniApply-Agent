@@ -855,11 +855,8 @@ export async function createApp() {
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const existingJob = await db.getJob(id);
+    const existingJob = await db.getJobForUser(id, user.id);
     if (!existingJob) return res.status(404).json({ error: 'Job not found' });
-    if (existingJob.userId !== user.id) {
-      return res.status(404).json({ error: 'Job not found' });
-    }
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       return res.status(400).json({ error: 'Invalid job update payload.' });
     }
@@ -885,7 +882,7 @@ export async function createApp() {
       return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
     }
 
-    const updated = await db.updateJob(id, updates);
+    const updated = await db.updateJob(id, updates, user.id);
     res.json({ success: true, job: updated });
   });
 
@@ -909,7 +906,7 @@ export async function createApp() {
     if (notes !== undefined && (typeof notes !== 'string' || notes.length > 5000)) {
       return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
     }
-    const updated = await db.updateJobStatus(id, status, notes);
+    const updated = await db.updateJobStatus(id, status, notes, user.id);
     res.json({ success: true, job: updated });
   });
 
@@ -1071,7 +1068,7 @@ Guidelines:
     const user = await getUserFromReq(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
-    const job = await db.getJob(req.params.id);
+    const job = await db.getJobForUser(req.params.id, user.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -1100,7 +1097,7 @@ Guidelines:
 
       const { id } = req.params;
       const { offerDetails } = req.body;
-      const job = await db.getJob(id);
+      const job = await db.getJobForUser(id, user.id);
       if (!job) {
         return res.status(404).json({ error: 'Job not found' });
       }
@@ -1108,7 +1105,7 @@ Guidelines:
         return res.status(403).json({ error: 'Forbidden. You do not have permission to modify offer details for this job.' });
       }
 
-      const updated = await db.updateJob(id, { offerDetails });
+      const updated = await db.updateJob(id, { offerDetails }, user.id);
       res.json({ success: true, job: updated });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to update offer details' });
@@ -1128,7 +1125,7 @@ Guidelines:
       return res.status(403).json({ error: 'Forbidden. You do not have permission to delete this job.' });
     }
 
-    const deleted = await db.deleteJob(id);
+    const deleted = await db.deleteJob(id, user.id);
     res.json({ success: deleted });
   });
 
@@ -1143,8 +1140,8 @@ Guidelines:
   app.get('/api/tasks/:id', async (req: Request, res: Response) => {
     const user = await getUserFromReq(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized.' });
-    const task = await db.getTask(req.params.id);
-    if (!task || task.userId !== user.id) {
+    const task = await db.getTaskForUser(req.params.id, user.id);
+    if (!task) {
       return res.status(404).json({ error: 'Task not found' });
     }
     res.json({ task });
@@ -1157,7 +1154,7 @@ Guidelines:
     }
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
-    const tasks = await db.getAllTasks();
+    const tasks = await db.getAllTasksForMetrics();
     const activeTasks = tasks.filter(t => t.status === 'running' || t.status === 'queued').length;
 
     res.json({
