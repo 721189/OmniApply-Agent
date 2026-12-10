@@ -4,17 +4,22 @@ import { randomUUID } from 'node:crypto';
 import { runPgMigrations } from '../server/migrations';
 
 const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl || !(databaseUrl.startsWith('postgres://') || databaseUrl.startsWith('postgresql://'))) {
-  throw new Error('PostgreSQL integration tests require DATABASE_URL to point to PostgreSQL.');
-}
-
-const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+const postgresConfigured = Boolean(
+  databaseUrl && (databaseUrl.startsWith('postgres://') || databaseUrl.startsWith('postgresql://'))
+);
+// Keep the test file safe in the regular SQLite suite: PostgreSQL-only cases
+// are skipped unless the job explicitly provides a PostgreSQL DATABASE_URL.
+const pool = new Pool({
+  connectionString: postgresConfigured ? databaseUrl! : 'postgresql://postgres:postgres@127.0.0.1:5432/omniapply_test',
+  max: 4,
+});
+const postgresDescribe = postgresConfigured ? describe : describe.skip;
 
 afterAll(async () => {
   await pool.end();
 });
 
-describe('PostgreSQL migration and tenant-isolation integration', () => {
+postgresDescribe('PostgreSQL migration and tenant-isolation integration', () => {
   it('serializes concurrent migration runners and records each migration exactly once', async () => {
     await Promise.all([
       runPgMigrations(pool),
