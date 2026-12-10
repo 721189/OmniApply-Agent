@@ -4,8 +4,8 @@
 **Repository:** `721189/OmniApply-Agent`  
 **Audit branch:** `cto/career-evidence-integrity-2026-12-10`  
 **Baseline:** `89070d4c110cf817d82cb48f224d22cc73c50102`  
-**Validated branch head:** `c9adeee8353fcd08b688c0d094677be375133155`  
-**Exact-head CI:** `48619440262` (typecheck, Vitest, production build passed)
+**Validated branch head:** `a4f64519e6ba6ce867a9a6277745ec884eeea0b4`  
+**Exact-head CI:** `48620825672` (typecheck, Vitest, production build passed)
 
 ## Executive finding
 
@@ -70,7 +70,7 @@ The fallback path inserted generic JavaScript/TypeScript/React/Node skills and g
 
 A regression test was added at `tests/profile_evidence_required.test.ts`.
 
-GitHub Actions run `48619440262` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `c9adeee8353fcd08b688c0d094677be375133155`. Earlier intermediate runs failed and were corrected; those intermediate SHAs are not release evidence.
+GitHub Actions run `48620825672` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `a4f64519e6ba6ce867a9a6277745ec884eeea0b4`. Earlier intermediate runs failed and were corrected; those intermediate SHAs are not release evidence.
 
 ## Release decision
 
