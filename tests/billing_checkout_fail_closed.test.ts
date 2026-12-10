@@ -56,7 +56,7 @@ describe('Paid checkout fail-closed contract', () => {
     const first = await fetch(`${baseUrl}/api/billing/razorpay/webhook`, {
       method: 'POST', headers, body: rawBody,
     });
-    expect(first.status).toBe(202);
+    expect(first.status).toBe(200);
     const firstBody = await first.json();
     expect(firstBody.accepted).toBe(true);
     expect(firstBody.processed).toBe(true);
