@@ -772,6 +772,8 @@ export async function createApp() {
 
   app.post('/api/refine-draft', async (req: Request, res: Response) => {
     try {
+      const user = await getUserFromReq(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized.' });
       const { text, instruction, fieldType } = req.body as {
         text: string;
         instruction: string;
@@ -827,6 +829,8 @@ Guidelines:
   // --- 6. Live Scraper Check & Telemetry ---
   app.post('/api/scrape/live-check', async (req: Request, res: Response) => {
     try {
+      const user = await getUserFromReq(req);
+      if (!user) return res.status(401).json({ error: 'Unauthorized.' });
       const { platform, urlOrHandle } = req.body as { platform: 'github' | 'leetcode' | 'substack'; urlOrHandle: string };
       if (!urlOrHandle) {
         return res.status(400).json({ error: 'urlOrHandle is required' });
@@ -863,29 +867,7 @@ Guidelines:
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { jobTitle, companyName, jobDescription, customData } = req.body;
 
-      let candidate = await db.getAnalysis(user.id);
-      if (!candidate) {
-        candidate = {
-          id: `cand-${user.id}`,
-          userId: user.id,
-          fullName: user.name || 'Candidate',
-          tagline: 'Software Engineer',
-          executiveSummary: 'Software Engineer specializing in modern web and cloud architectures.',
-          experienceLevel: 'Software Engineer',
-          skillsMatrix: [],
-          githubMetrics: { username: '', totalRepos: 0, topLanguages: [], featuredRepos: [], commitFrequency: 'Not Provided', codeQualityRating: 0 },
-          leetcodeMetrics: { totalSolved: 0, easySolved: 0, mediumSolved: 0, hardSolved: 0, estimatedRating: 0, topTopics: [], globalRankingTopPercent: 'Not Provided' },
-          linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 0, keyAchievements: [], industryDomains: [] },
-          substackInsights: { handle: '', publicationTopics: [], technicalDepthScore: 0, notableArticles: [] },
-          twitterSignals: { handle: '', publicBuildingFocus: [], domainAuthority: 'Not Provided' },
-          keyStrengths: [],
-          competitiveAdvantages: [],
-          growthAreas: [],
-          overallMarketFitScore: 0,
-          analyzedAt: new Date().toISOString(),
-          sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-        };
-      }
+      const candidate = await db.getAnalysis(user.id);
 
       if (customData) {
         const latexSource = buildLatexResumeDocument(customData);
@@ -894,10 +876,17 @@ Guidelines:
           resumePackage: {
             latexSource,
             structuredResume: customData,
-            atsKeywordsTargeted: ['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'System Design'],
+            atsKeywordsTargeted: [],
+            evidenceStatus: 'candidate_provided_unverified',
             tailoredForRole: jobTitle || 'Software Engineer',
             tailoredForCompany: companyName || 'Target Company',
           },
+        });
+      }
+
+      if (!candidate) {
+        return res.status(409).json({
+          error: 'Complete your career profile analysis or provide your own resume data before generating a resume.',
         });
       }
 
