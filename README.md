@@ -5,7 +5,7 @@
 [![Express](https://img.shields.io/badge/Express-4.x-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-Google_AI-4285F4?style=flat-square&logo=google&logoColor=white)](https://ai.google.dev/)
-[![Status](https://img.shields.io/badge/Release-v2.0_Commercial-emerald?style=flat-square)]()
+[![Status](https://img.shields.io/badge/Release-v2.0_Preview-emerald?style=flat-square)]()
 [![License](https://img.shields.io/badge/License-not%20yet%20published-lightgrey?style=flat-square)](#licensing)
 
 **OmniApply AI** is an engineering-first career assistant and application preparation engine. It can retrieve public technical signals from supported **GitHub, LeetCode, Substack, and portfolio** sources, and accept candidate-provided resume/background text. LinkedIn and X/Twitter profile content is not currently retrieved. It helps prepare ATS-oriented resume drafts, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), recruiter follow-up drafts with downloadable calendar reminders, and offer-negotiation scenarios. Candidate review is required before use.
@@ -296,8 +296,8 @@ stateDiagram-v2
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/your-username/omniapply-ai.git
-   cd omniapply-ai
+   git clone https://github.com/721189/OmniApply-Agent.git
+   cd OmniApply-Agent
    ```
 
 2. **Install dependencies:**
