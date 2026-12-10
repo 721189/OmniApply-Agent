@@ -40,7 +40,19 @@ export async function generateApplicationPackage(
 
   emit(70, 'Synthesizing Tailored Application Package', `Generating high-conversion cover letter, recruiter screening responses, ATS score report, and platform-specific fields...`);
 
+  const hasRetrievedCandidateEvidence = Boolean(
+    candidate.skillsMatrix?.some((category) => category.skills.length > 0) ||
+    candidate.githubMetrics?.featuredRepos?.length ||
+    candidate.leetcodeMetrics?.totalSolved > 0 ||
+    candidate.substackInsights?.notableArticles?.length ||
+    candidate.portfolioDetails?.projects?.length ||
+    candidate.verifiedEvidence?.length
+  );
+
   try {
+    if (!hasRetrievedCandidateEvidence) {
+      throw new Error('No retrieved candidate evidence is available; returning a placeholder-only draft.');
+    }
     const prompt = `You are OmniApply AI, the world's most sophisticated career agent and recruiter response generator.
 Generate a complete, elite-tier application package for this specific job opportunity.
 
