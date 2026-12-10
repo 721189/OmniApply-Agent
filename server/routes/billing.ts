@@ -4,7 +4,6 @@ import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
   createRazorpayOrder, 
-  verifyRazorpayPaymentSignature, 
   getDoodleLinks,
   RAZORPAY_TIERS 
 } from '../services/razorpay';
@@ -233,41 +232,10 @@ billingRouter.get('/doodle-info', async (req: Request, res: Response) => {
 /**
  * Backward compatibility: Initiate checkout session
  */
-billingRouter.post('/create-checkout-session', async (req: Request, res: Response) => {
-  try {
-    const user = await getUserFromReq(req);
-    const { tier, cycle = 'monthly' } = req.body;
-
-    if (!tier || (tier !== 'pro' && tier !== 'executive')) {
-      return res.status(400).json({ error: 'Invalid plan tier requested. Must be "pro" or "executive".' });
-    }
-
-    // Forward to Razorpay order creation
-    const config = getRazorpayConfig();
-    const amountInMinor = tier === 'pro' ? 199900 : 599900;
-    const order = await createRazorpayOrder({
-      amount: amountInMinor,
-      currency: config.currency,
-      receipt: `rcpt_${tier}_${Date.now()}`,
-      notes: { tier, cycle, userId: user?.id || 'guest' },
-    });
-
-    res.json({
-      success: true,
-      gateway: 'razorpay',
-      orderId: order.id,
-      sessionId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: order.keyId,
-      sandbox: order.sandbox,
-      tier,
-      doodleBookingUrl: config.doodleBookingUrl,
-    });
-  } catch (err: any) {
-    console.error('[Billing Checkout Error]:', err);
-    res.status(500).json({ error: err.message || 'Failed to initiate checkout session' });
-  }
+billingRouter.post('/create-checkout-session', async (_req: Request, res: Response) => {
+  return res.status(410).json({
+    error: 'Legacy checkout is disabled. Use the authenticated Razorpay order endpoint when paid checkout is available.',
+  });
 });
 
 /**
