@@ -4,8 +4,8 @@
 **Repository:** `721189/OmniApply-Agent`  
 **Audit branch:** `cto/career-evidence-integrity-2026-12-10`  
 **Baseline:** `89070d4c110cf817d82cb48f224d22cc73c50102`  
-**Validated branch head:** `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`  
-**Exact-head CI:** `48617846681` (typecheck, Vitest, production build passed)
+**Validated branch head:** `c9adeee8353fcd08b688c0d094677be375133155`  
+**Exact-head CI:** `48619440262` (typecheck, Vitest, production build passed)
 
 ## Executive finding
 
@@ -29,12 +29,12 @@ This could produce a plausible but inaccurate candidate dossier and allow unsupp
 
 The live route substituted sample GitHub, LeetCode, Substack, LinkedIn and X URLs when `urls` was missing. This meant an empty request could trigger analysis against unrelated example identities.
 
-**Change:** The live route now requires at least one non-empty profile URL or resume/background text and returns HTTP 400 with `CANDIDATE_EVIDENCE_REQUIRED` before creating a task. The example-identity fallback has been removed. A regression test covers both a missing `urls` object and an empty object, and asserts that no task is created.
+**Change:** The live route now requires at least one non-empty profile URL or resume/background text and returns HTTP 400 with `CANDIDATE_EVIDENCE_REQUIRED` before creating a task. The example-identity fallback has been removed, and the application no longer preloads a sample candidate or guessed public profile URLs. A regression test covers both a missing `urls` object and an empty object, and asserts that no task is created.
 
 ### CEI-002 — Unsupported facts embedded in the AI prompt
 
 **Severity:** High  
-**Status:** Remediation implemented; exact-head CI pending.
+**Status:** Remediation implemented; exact-head CI passed.
 
 The prompt's example output schema included a default technology stack, two years of experience, generic achievements, generic industry domains, and a high market-fit score. Those values could be repeated as if they described the candidate.
 
@@ -60,7 +60,7 @@ The fallback path inserted generic JavaScript/TypeScript/React/Node skills and g
 
 ## Remaining limitations
 
-- The AI-generated tagline and executive summary still require a claim-to-source evaluation layer before they should be represented as verified facts.
+- The profile tagline and executive summary are now deterministic source-availability disclosures rather than model-generated claims. AI-generated application narrative still requires candidate review and a future claim-to-source validation layer.
 - Resume/background text is candidate-supplied input, not independently verified evidence; downstream UI and exports should preserve that distinction.
 - LinkedIn and X/Twitter URLs are accepted as input but their content is not fetched by the current analyzer. These sources must remain explicitly unavailable until a compliant, reliable integration exists.
 - Additional tests are still needed for prompt-injection resistance from scraped pages, malformed model output, partial scraper failures, stale cached analysis, and source provenance through resume/application generation.
@@ -70,7 +70,7 @@ The fallback path inserted generic JavaScript/TypeScript/React/Node skills and g
 
 A regression test was added at `tests/profile_evidence_required.test.ts`.
 
-GitHub Actions run `48612045122` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`. Earlier intermediate runs failed and were corrected; those intermediate SHAs are not release evidence.
+GitHub Actions run `48619440262` passed TypeScript typecheck, the full Vitest suite, and production build on exact head `c9adeee8353fcd08b688c0d094677be375133155`. Earlier intermediate runs failed and were corrected; those intermediate SHAs are not release evidence.
 
 ## Release decision
 
