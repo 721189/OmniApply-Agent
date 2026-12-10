@@ -72,6 +72,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
   const [jobDescription, setJobDescription] = useState(
     initialJob?.jobDescription || ''
   );
+  const [formError, setFormError] = useState<string | null>(null);
 
   React.useEffect(() => {
     if (initialJob) {
@@ -92,13 +93,26 @@ export const JobStudio: React.FC<JobStudioProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!analysis) {
+      setFormError('Analyze your own candidate sources before generating an application.');
+      return;
+    }
+    if (!jobTitle.trim() || !companyName.trim() || jobDescription.trim().length < 20) {
+      setFormError('Enter the actual job title, employer name, and full job description.');
+      return;
+    }
+    if (jobDescription.includes('[DEMO ONLY') || companyName.trim() === 'Example Company' || jobTitle.includes('(Example Role)')) {
+      setFormError('Replace the illustrative job template with the real employer and job description before generating.');
+      return;
+    }
+    setFormError(null);
     onGeneratePackage({
-      jobTitle,
-      companyName,
+      jobTitle: jobTitle.trim(),
+      companyName: companyName.trim(),
       targetPlatform,
-      jobDescription,
-      salaryExpectation,
-      noticePeriod,
+      jobDescription: jobDescription.trim(),
+      salaryExpectation: salaryExpectation.trim(),
+      noticePeriod: noticePeriod.trim(),
     });
   };
 
@@ -335,6 +349,12 @@ export const JobStudio: React.FC<JobStudioProps> = ({
           />
         </div>
 
+        {formError && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200" role="alert">
+            {formError}
+          </div>
+        )}
+
         {/* Action Button & Request-bound Processing Status */}
         <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-400">
@@ -343,7 +363,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
 
           <button
             type="submit"
-            disabled={isGenerating || !analysis}
+            disabled={isGenerating || !analysis || jobDescription.includes('[DEMO ONLY')}
             className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 flex items-center justify-center gap-2.5 transition-all duration-200 disabled:opacity-50"
           >
             {isGenerating ? (
