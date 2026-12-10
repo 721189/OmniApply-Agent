@@ -419,6 +419,41 @@ export class SQLiteDatabase {
     );
   }
 
+  /**
+   * Persist an immutable server-priced payment order before contacting Razorpay.
+   */
+  async createPaymentOrderRecord(input: {
+    id: string; userId: string; receipt: string; planId: 'pro' | 'executive';
+    billingCycle: 'monthly' | 'quarterly'; amountMinor: number; currency: 'INR' | 'USD';
+    expiresAt: string;
+  }): Promise<void> {
+    await runSql(
+      `INSERT INTO payment_orders
+        (id, user_id, provider, receipt, plan_id, billing_cycle, amount_minor, currency, status, expires_at)
+       VALUES (?, ?, 'razorpay', ?, ?, ?, ?, ?, 'creating', ?)`,
+      [input.id, input.userId, input.receipt, input.planId, input.billingCycle, input.amountMinor, input.currency, input.expiresAt]
+    );
+  }
+
+  async attachProviderOrderToPayment(input: {
+    id: string; userId: string; providerOrderId: string;
+  }): Promise<boolean> {
+    const result = await runSql(
+      `UPDATE payment_orders SET provider_order_id = ?, status = 'created', updated_at = ?
+       WHERE id = ? AND user_id = ? AND status = 'creating'`,
+      [input.providerOrderId, new Date().toISOString(), input.id, input.userId]
+    );
+    return result.changes === 1;
+  }
+
+  async markPaymentOrderCreationFailed(id: string, userId: string): Promise<void> {
+    await runSql(
+      `UPDATE payment_orders SET status = 'failed', updated_at = ?
+       WHERE id = ? AND user_id = ? AND status = 'creating'`,
+      [new Date().toISOString(), id, userId]
+    );
+  }
+
   // --- Fast In-Memory Cache + Persistent Database Fallback + HMAC Stateless Token Verification ---
   private userTokensMap: Map<string, string> = new Map();
 
