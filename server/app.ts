@@ -230,6 +230,40 @@ export async function createApp() {
     return guestId;
   };
 
+  // Cookie-authenticated state changes require a same-origin request.
+  // Bearer-token integrations remain suitable for server-to-server API access.
+  app.use('/api/', (req: Request, res: Response, next) => {
+    if (process.env.NODE_ENV === 'test') return next();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) return next();
+
+    if (req.get('sec-fetch-site')?.toLowerCase() === 'cross-site') {
+      return res.status(403).json({ error: 'Cross-site state-changing requests are not allowed.' });
+    }
+
+    const origin = req.get('origin');
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        if (!['http:', 'https:'].includes(parsedOrigin.protocol) || parsedOrigin.host !== req.get('host')) {
+          return res.status(403).json({ error: 'Request origin validation failed.' });
+        }
+        const configuredOrigin = process.env.APP_ORIGIN;
+        if (configuredOrigin && parsedOrigin.origin !== new URL(configuredOrigin).origin) {
+          return res.status(403).json({ error: 'Request origin validation failed.' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Request origin validation failed.' });
+      }
+    } else {
+      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+      if (isProduction && parseCookies(req).omniapply_session) {
+        return res.status(403).json({ error: 'Origin header is required for cookie-authenticated state changes.' });
+      }
+    }
+
+    next();
+  });
+
   // --- Core Commercial Billing & ATS Lead Magnet Modules ---
   app.use('/api/billing', billingRouter);
   app.use('/api/ats', atsRouter);
