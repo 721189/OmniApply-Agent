@@ -61,7 +61,12 @@ describe('Production shared rate-limit dependency', () => {
     delete process.env.VERCEL;
     process.env.UPSTASH_REDIS_REST_URL = 'https://rate-limit.invalid';
     process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
-    globalThis.fetch = async () => new Response('{}', { status: 503 });
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('https://rate-limit.invalid')) {
+        return new Response('{}', { status: 503 });
+      }
+      return originalFetch(input, init);
+    };
 
     try {
       const response = await fetch(`${serverUrl}/api/auth/me`);
