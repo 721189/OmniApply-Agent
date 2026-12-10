@@ -2,8 +2,8 @@
 
 **Scope:** authenticated account-to-account isolation across the Express API, billing/ATS routers, and SQLite/PostgreSQL persistence.
 **Reviewed branch:** `cto/tenant-isolation-phase1-2026-12-11`.
-**Latest implementation head at review:** `c3a8b8f98bc7a5038281561d4d186c348e3681ee`.
-**Status:** implementation and route review updated; exact-head CI and PostgreSQL execution are pending. This is not a penetration-test certification.
+**Latest implementation head at review:** `e94c0b35b8b9e7666b90398ecf8f4f816fe131a8`.
+**Status:** PostgreSQL compatibility fixes and a focused PostgreSQL integration suite have been added; exact-head CI is running. This is not a penetration-test certification.
 
 ## Route review
 
@@ -38,7 +38,10 @@ Reviewed the routes in `server/app.ts`, `server/routes/billing.ts`, and `server/
 - Migration v7 (`007_task_owner_isolation`) adds `agent_tasks.user_id`, backfills owner IDs from task JSON, and adds an owner/created-time index in PostgreSQL and SQLite.
 - API-level tests cover cross-account reads and writes for candidate analysis, saved URLs, jobs, tasks, activity, calendar export, job mutation/deletion, AI chat referenced-job context, and profile mass-assignment.
 - Additional tests cover task ID collision races, logout token revocation, owner-data deletion, guest cookie entropy/HttpOnly behavior, rejection of caller-chosen guest IDs, and non-disclosure of guest IDs in billing responses.
-- CI now includes a PostgreSQL 16 service job that runs the full Vitest suite and TypeScript check against PostgreSQL, in addition to the existing SQLite CI job.
+- CI includes a PostgreSQL 16 service job that runs TypeScript validation plus focused migration, tenant-isolation, session, registration, and end-to-end tests; the normal CI job retains the full SQLite suite and production build.
+- PostgreSQL upsert translation now removes trailing SQLite statement terminators before appending `ON CONFLICT`, and PostgreSQL initialization retains its pool on migration failure so it cannot fall through to an empty-path SQLite database.
+- PostgreSQL migrations acquire a session-scoped advisory lock before schema creation/version inspection, preventing concurrent workers from racing on catalog objects.
+- A dedicated PostgreSQL integration test runs two migration runners concurrently, verifies migration v7 and its owner column, and proves a competing account cannot claim an existing task ID.
 
 ## Phase 1 acceptance criteria
 
@@ -48,8 +51,8 @@ Reviewed the routes in `server/app.ts`, `server/routes/billing.ts`, and `server/
 - [x] Harden guest capability cookie validation and remove guest IDs from unrelated API response bodies.
 - [x] Add task ownership race, logout revocation, and account deletion regression tests.
 - [ ] Exact latest-head SQLite CI, TypeScript, full test suite, and production build pass.
-- [ ] PostgreSQL 16 full test suite passes, including migration v7 and task upsert race checks.
-- [ ] Review CI logs for the exact latest head and resolve all failures.
+- [ ] PostgreSQL 16 focused integration suite passes, including concurrent migrations, migration v7, task ownership conflict, session, route, registration, and E2E checks.
+- [ ] Review CI logs for exact head `e94c0b35b8b9e7666b90398ecf8f4f816fe131a8` and resolve all failures.
 - [ ] Independent security review / penetration test completed before organisational pilot.
 
 **Decision:** Phase 1 remains open until the latest exact-head CI and PostgreSQL job pass. A passing test suite is necessary but not sufficient for production or organisational approval.
