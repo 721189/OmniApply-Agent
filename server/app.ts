@@ -680,7 +680,7 @@ export async function createApp() {
       }
 
       const taskId = `task-appgen-${Date.now()}`;
-      const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
+      const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
         userId,
