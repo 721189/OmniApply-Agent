@@ -189,6 +189,7 @@ describe('Paid checkout fail-closed contract', () => {
     await db.insertUserRecord(updatedUser!);
     const reloadedUser = await db.getUserById(userId);
     expect(reloadedUser?.subscriptionPaymentOrderId).toBe(orderId);
+    expect(await db.getPaymentOrderForUser(`order_${orderId.replace(/-/g, '')}`, userId)).toBeDefined();
   });
 
   it('verifies provider-captured status before atomically activating the stored subscription', async () => {
