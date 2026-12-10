@@ -963,28 +963,12 @@ Guidelines:
       return res.status(403).json({ error: 'Forbidden. You do not have permission to export calendar for this job.' });
     }
 
-    const candidate = (await db.getAnalysis(job.userId)) || {
-      id: `cand-${user.id}`,
-      userId: user.id,
-      fullName: user.name || 'Candidate',
-      tagline: 'Software Engineer',
-      executiveSummary: '',
-      experienceLevel: 'Mid-Senior',
-      skillsMatrix: [],
-      githubMetrics: { username: 'developer', totalRepos: 20, topLanguages: ['TypeScript'], featuredRepos: [], commitFrequency: 'High', codeQualityRating: 94 },
-      leetcodeMetrics: { totalSolved: 450, easySolved: 150, mediumSolved: 240, hardSolved: 60, estimatedRating: 1900, topTopics: [], globalRankingTopPercent: 'Top 4%' },
-      linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 4, keyAchievements: [], industryDomains: [] },
-      substackInsights: { handle: 'developer', publicationTopics: [], technicalDepthScore: 90, notableArticles: [] },
-      twitterSignals: { handle: 'developer', publicBuildingFocus: [], domainAuthority: 'High' },
-      keyStrengths: [],
-      competitiveAdvantages: [],
-      growthAreas: [],
-      overallMarketFitScore: 92,
-      analyzedAt: new Date().toISOString(),
-      sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-    };
-
-    const sequence = job.applicationPackage.followUpSequence || generateFollowUpSequence(candidate, job.jobTitle, job.companyName, job.targetPlatform);
+    const candidate = await db.getAnalysis(job.userId);
+    const sequence = job.applicationPackage.followUpSequence ||
+      (candidate ? generateFollowUpSequence(candidate, job.jobTitle, job.companyName, job.targetPlatform) : null);
+    if (!sequence) {
+      return res.status(409).json({ error: 'Complete your career profile analysis before exporting follow-up calendar events.' });
+    }
     const icsContent = generateIcsCalendarFile(sequence, new Date(job.createdAt));
 
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
