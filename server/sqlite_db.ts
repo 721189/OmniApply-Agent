@@ -443,6 +443,103 @@ export class SQLiteDatabase {
   }
 
   /**
+   * Reserve at most one unexpired, unpaid order per account.
+   *
+   * PostgreSQL serializes reservations by locking the owning user row;
+   * SQLite uses BEGIN IMMEDIATE. The provider network call happens only
+   * after this transaction commits, never while holding a database lock.
+   */
+  async reservePaymentOrderRecord(input: {
+    id: string; userId: string; receipt: string; planId: 'pro' | 'executive';
+    billingCycle: 'monthly' | 'quarterly'; amountMinor: number; currency: 'INR' | 'USD';
+    expiresAt: string;
+  }): Promise<{ created: true } | { created: false; expiresAt: string }> {
+    await getDb();
+    const now = new Date().toISOString();
+    const pgClient = pgPool ? await pgPool.connect() : null;
+    const execute = async (sql: string, params: any[] = []) => {
+      if (pgClient) return pgClient.query(convertParamsForPg(sql), params);
+      dbInstance!.run(sql, params);
+      return { rowCount: dbInstance!.getRowsModified(), rows: [] as any[] };
+    };
+
+    try {
+      if (pgClient) {
+        await pgClient.query('BEGIN');
+        const owner = await pgClient.query(
+          'SELECT id FROM users WHERE id = $1 AND is_verified = 1 FOR UPDATE',
+          [input.userId]
+        );
+        if (owner.rowCount !== 1) throw new Error('Verified account not found for payment order reservation');
+      } else {
+        dbInstance!.run('BEGIN IMMEDIATE');
+        const owner = dbInstance!.prepare(
+          'SELECT id FROM users WHERE id = ? AND is_verified = 1',
+          [input.userId]
+        );
+        const verified = owner.step();
+        owner.free();
+        if (!verified) throw new Error('Verified account not found for payment order reservation');
+      }
+
+      await execute(
+        `UPDATE payment_orders
+         SET status = 'expired', updated_at = ?
+         WHERE user_id = ? AND status IN ('creating', 'created', 'authorized')
+           AND expires_at <= ?`,
+        [now, input.userId, now]
+      );
+
+      const active = pgClient
+        ? await pgClient.query(
+            `SELECT expires_at FROM payment_orders
+             WHERE user_id = $1 AND status IN ('creating', 'created', 'authorized')
+               AND expires_at > $2
+             ORDER BY expires_at ASC LIMIT 1`,
+            [input.userId, now]
+          )
+        : (() => {
+            const stmt = dbInstance!.prepare(
+              `SELECT expires_at FROM payment_orders
+               WHERE user_id = ? AND status IN ('creating', 'created', 'authorized')
+                 AND expires_at > ?
+               ORDER BY expires_at ASC LIMIT 1`,
+              [input.userId, now]
+            );
+            const found = stmt.step() ? stmt.getAsObject() as { expires_at: string } : undefined;
+            stmt.free();
+            return { rows: found ? [found] : [] };
+          })();
+
+      if (active.rows.length > 0) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return { created: false, expiresAt: active.rows[0].expires_at };
+      }
+
+      await execute(
+        `INSERT INTO payment_orders
+          (id, user_id, provider, receipt, plan_id, billing_cycle, amount_minor, currency, status, expires_at)
+         VALUES (?, ?, 'razorpay', ?, ?, ?, ?, ?, 'creating', ?)`,
+        [input.id, input.userId, input.receipt, input.planId, input.billingCycle,
+          input.amountMinor, input.currency, input.expiresAt]
+      );
+
+      if (pgClient) await pgClient.query('COMMIT');
+      else { dbInstance!.run('COMMIT'); persistDb(); }
+      return { created: true };
+    } catch (error) {
+      try {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+      } catch {}
+      throw error;
+    } finally {
+      pgClient?.release();
+    }
+  }
+
+  /**
    * Persist an immutable server-priced payment order before contacting Razorpay.
    */
   async createPaymentOrderRecord(input: {
