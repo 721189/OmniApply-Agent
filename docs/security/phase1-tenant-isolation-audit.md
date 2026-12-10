@@ -2,7 +2,7 @@
 
 **Scope:** authenticated account-to-account isolation across the Express API, billing/ATS routers, and SQLite/PostgreSQL persistence.
 **Reviewed branch:** `cto/tenant-isolation-phase1-2026-12-11`.
-**Latest implementation head at review:** `3f674fb364c7a9e5aa7cc74a05145a2e35aedcbe`.
+**Latest implementation head at review:** `c3a8b8f98bc7a5038281561d4d186c348e3681ee`.
 **Status:** implementation and route review updated; exact-head CI and PostgreSQL execution are pending. This is not a penetration-test certification.
 
 ## Route review
@@ -37,7 +37,7 @@ Reviewed the routes in `server/app.ts`, `server/routes/billing.ts`, and `server/
 
 - Migration v7 (`007_task_owner_isolation`) adds `agent_tasks.user_id`, backfills owner IDs from task JSON, and adds an owner/created-time index in PostgreSQL and SQLite.
 - API-level tests cover cross-account reads and writes for candidate analysis, saved URLs, jobs, tasks, activity, calendar export, job mutation/deletion, AI chat referenced-job context, and profile mass-assignment.
-- Additional tests cover task ID collision races, logout token revocation, and owner-data deletion.
+- Additional tests cover task ID collision races, logout token revocation, owner-data deletion, guest cookie entropy/HttpOnly behavior, rejection of caller-chosen guest IDs, and non-disclosure of guest IDs in billing responses.
 - CI now includes a PostgreSQL 16 service job that runs the full Vitest suite and TypeScript check against PostgreSQL, in addition to the existing SQLite CI job.
 
 ## Phase 1 acceptance criteria
