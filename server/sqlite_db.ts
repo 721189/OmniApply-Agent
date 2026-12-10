@@ -447,6 +447,20 @@ export class SQLiteDatabase {
     return result.changes === 1;
   }
 
+  async recordPaymentWebhookEvent(input: {
+    id: string; providerEventId: string; eventType: string;
+    paymentOrderId?: string; payloadSha256: string;
+  }): Promise<boolean> {
+    const result = await runSql(
+      `INSERT INTO payment_webhook_events
+        (id, provider, provider_event_id, event_type, payment_order_id, payload_sha256, processing_status)
+       VALUES (?, 'razorpay', ?, ?, ?, ?, 'received')
+       ON CONFLICT (provider_event_id) DO NOTHING`,
+      [input.id, input.providerEventId, input.eventType, input.paymentOrderId || null, input.payloadSha256]
+    );
+    return result.changes === 1;
+  }
+
   async markPaymentOrderCreationFailed(id: string, userId: string): Promise<void> {
     await runSql(
       `UPDATE payment_orders SET status = 'failed', updated_at = ?
