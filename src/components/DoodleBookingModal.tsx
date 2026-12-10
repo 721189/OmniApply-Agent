@@ -35,10 +35,10 @@ export const DoodleBookingModal: React.FC<DoodleBookingModalProps> = ({
   if (!isOpen) return null;
 
   const candidateName = currentUser?.name || 'Candidate';
+  const doodlePollCreateUrl = `https://doodle.com/create?title=${encodeURIComponent(`Interview Availability: ${candidateName} - ${recruiterPollTitle}`)}`;
   const personalizedBookingUrl = doodleUrl ? `${doodleUrl}?name=${encodeURIComponent(candidateName)}&session=${selectedSessionType}` : '';
   const activeDoodleUrl = selectedSessionType === 'poll' ? doodlePollCreateUrl : personalizedBookingUrl;
   const canLaunchDoodle = Boolean(activeDoodleUrl);
-  const doodlePollCreateUrl = `https://doodle.com/create?title=${encodeURIComponent(`Interview Availability: ${candidateName} - ${recruiterPollTitle}`)}`;
 
   const handleCopyLink = (url: string) => {
     navigator.clipboard.writeText(url);
