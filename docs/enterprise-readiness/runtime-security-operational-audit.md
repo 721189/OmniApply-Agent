@@ -15,7 +15,7 @@ This is a code-level engineering audit, not a penetration test, deployment revie
 ### RT-001 — Production rate limiting could silently become process-local
 
 **Severity:** High  
-**Status:** Remediation implemented; exact-head CI pending.
+**Status:** Remediation implemented; exact-head CI passed.
 
 The previous middleware fell back to an in-memory counter when Upstash Redis was not configured, returned an error, or timed out. Process-local counters do not coordinate across instances and are not a dependable production abuse-control boundary.
 
@@ -55,9 +55,9 @@ The active app has local authentication/cookie helpers while a separate middlewa
 **Severity:** High for organisational scale  
 **Status:** Open.
 
-The inspected profile-analysis and application-generation handlers create task records, then execute the AI/scraping work inside the same HTTP request. The health response describes an in-process pipeline. A restart, timeout, or interrupted request can leave task records in a running state; there is no demonstrated durable queue, worker lease, retry policy, dead-letter handling, or recovery scheduler in this path.
+The inspected profile-analysis and application-generation handlers create task records, then execute the AI/scraping work inside the same HTTP request. The health response now accurately labels this as request-bound processing. The handlers now persist a generic failed task state when the request path throws, but a process restart, hard timeout, or interrupted request can still leave a task in a running state; there is no demonstrated durable queue, worker lease, retry policy, dead-letter handling, or recovery scheduler in this path.
 
-**Required next step:** Introduce a durable queue/worker architecture or explicitly limit the product to request-bound workloads with strict timeouts and recovery. For organisational use, prefer persisted job states, idempotent workers, bounded retries, dead-letter/replay controls, and task failure transitions.
+**Required next step:** Introduce a durable queue/worker architecture or explicitly limit the product to request-bound workloads with strict timeouts and recovery. For organisational use, prefer persisted job states, idempotent workers, bounded retries, dead-letter/replay controls, and a recovery sweep for stale running tasks.
 
 ### RT-006 — Enterprise identity and organisation administration are not demonstrated
 
@@ -79,4 +79,4 @@ The inspected request logging is console-based and does not demonstrate centrali
 
 ## Release decision
 
-The rate-limit and cookie-parser remediations are code changes only until the latest exact-head CI run passes. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
+The rate-limit, cookie-parser, task-failure-state, candidate-evidence, and request-input remediations passed exact-head GitHub Actions run `48612045122` on `029690ba3ecc4391db5ffe3bc09123bd5a0410e6`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
