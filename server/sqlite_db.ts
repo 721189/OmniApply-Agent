@@ -450,7 +450,7 @@ export class SQLiteDatabase {
   async recordPaymentWebhookEvent(input: {
     id: string; providerEventId: string; eventType: string;
     providerOrderId?: string; payloadSha256: string;
-  }): Promise<boolean> {
+  }): Promise<'inserted' | 'duplicate' | 'conflict'> {
     const result = await runSql(
       `INSERT INTO payment_webhook_events
         (id, provider, provider_event_id, event_type, payment_order_id, payload_sha256, processing_status)
@@ -458,7 +458,13 @@ export class SQLiteDatabase {
        ON CONFLICT (provider_event_id) DO NOTHING`,
       [input.id, input.providerEventId, input.eventType, input.providerOrderId || null, input.payloadSha256]
     );
-    return result.changes === 1;
+    if (result.changes === 1) return 'inserted';
+
+    const existing = await getSql<{ payload_sha256: string }>(
+      'SELECT payload_sha256 FROM payment_webhook_events WHERE provider_event_id = ?',
+      [input.providerEventId]
+    );
+    return existing?.payload_sha256 === input.payloadSha256 ? 'duplicate' : 'conflict';
   }
 
   async markPaymentOrderCreationFailed(id: string, userId: string): Promise<void> {
