@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { db } from '../db';
-import { getUserFromReq, getOrSetGuestId } from '../middleware/auth';
+import { getUserFromReq } from '../middleware/auth';
 import { 
   getRazorpayConfig, 
   getDoodleLinks,
@@ -96,12 +96,10 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
     const config = getRazorpayConfig();
 
     if (!user) {
-      const guestId = getOrSetGuestId(req, res);
       return res.json({
         tier: 'free',
         status: 'active',
         isGuest: true,
-        guestId,
         limits: {
           dossiersRemaining: 3,
           copilotQueriesRemaining: 8,
