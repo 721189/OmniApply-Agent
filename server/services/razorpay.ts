@@ -175,6 +175,45 @@ export async function createRazorpayOrder(params: CreateOrderParams): Promise<Ra
   throw new Error('Razorpay is not configured or order creation failed; paid checkout is unavailable.');
 }
 
+export interface RazorpayPaymentDetails {
+  id: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  captured: boolean;
+}
+
+/**
+ * Fetch payment state directly from Razorpay. Client callback data is never
+ * treated as evidence that funds were captured.
+ */
+export async function fetchRazorpayPayment(paymentId: string): Promise<RazorpayPaymentDetails> {
+  const config = getRazorpayConfig();
+  if (!config.isConfigured) throw new Error('Razorpay is not configured');
+  if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) throw new Error('Invalid Razorpay payment identifier');
+
+  const auth = Buffer.from(`${config.keyId}:${config.keySecret}`).toString('base64');
+  const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'GET',
+    headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error('Razorpay payment lookup failed');
+
+  const payment = await response.json() as RazorpayPaymentDetails;
+  if (
+    payment.id !== paymentId ||
+    typeof payment.order_id !== 'string' ||
+    !Number.isSafeInteger(payment.amount) ||
+    typeof payment.currency !== 'string' ||
+    typeof payment.status !== 'string' ||
+    typeof payment.captured !== 'boolean'
+  ) {
+    throw new Error('Razorpay returned an invalid payment response');
+  }
+  return payment;
+}
+
 /**
  * Verifies Razorpay payment signature
  * signature = HMAC-SHA256(order_id + "|" + razorpay_payment_id, secret)
