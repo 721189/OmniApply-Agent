@@ -20,51 +20,12 @@ import * as MockData from '../data/mockProfiles';
 
 const FALLBACK_JOB_PRESETS: SampleJobPreset[] = [
   {
-    id: 'job-1',
-    title: 'Senior Full-Stack AI Engineer',
-    company: 'NexusFlow AI',
-    platform: 'wellfound',
-    salary: '$160,000 – $210,000 + 0.5% Equity',
-    description: `About NexusFlow AI:
-NexusFlow is building autonomous agentic workflows for modern enterprise data stacks. We're looking for a Senior Full-Stack AI Engineer to own end-to-end multi-agent orchestration, realtime streaming dashboards, and high-performance React frontends.
-
-Responsibilities:
-- Architect and deploy production LLM workflows using Gemini, Claude, and OpenAI APIs.
-- Build high-responsiveness web interfaces in React, TypeScript, and Tailwind CSS.
-- Optimize distributed backend services in Node.js/Go with PostgreSQL and vector stores.
-- Design resilient retrieval-augmented generation (RAG) and tool-calling agent loops.
-
-Requirements:
-- 4+ years of professional full-stack development experience.
-- Strong proficiency with TypeScript, React, Node.js, and modern CSS.
-- Hands-on experience integrating LLM APIs, function calling, or vector search.
-- Track record of shipping customer-facing features with high craft and polish.`,
-  },
-  {
-    id: 'job-2',
-    title: 'Staff Backend & Infrastructure Engineer',
-    company: 'HyperScale Cloud',
-    platform: 'linkedin',
-    salary: '$180,000 – $240,000 + RSU Grants',
-    description: `HyperScale Cloud is hiring a Staff Backend Engineer to scale our multi-tenant telemetry and routing engine handling 100k+ req/sec.
-
-Requirements:
-- Deep experience in distributed systems, Golang or Node/TypeScript, and Postgres.
-- Strong background in high-concurrency event streaming (Kafka/Pulsar/Redis).
-- Proven ability to mentor engineering teams and design resilient API contracts.`,
-  },
-  {
-    id: 'job-3',
-    title: 'Lead Frontend Architect',
-    company: 'Starlight Design Labs',
+    id: 'example-role',
+    title: 'Software Engineer (Example Role)',
+    company: 'Example Company',
     platform: 'general',
-    salary: '$150,000 – $195,000 + Equity',
-    description: `Starlight Design Labs is seeking a Lead Frontend Architect to spearhead our next-generation collaborative canvas and design suite.
-
-Requirements:
-- Exceptional mastery of modern React, WebGL/Canvas rendering, and TypeScript.
-- Strong understanding of web performance, bundle optimization, and accessible UI.
-- Passion for visual craftsmanship, fluid physics animations, and typographic precision.`,
+    salary: 'Not provided',
+    description: '[DEMO ONLY — NOT A LIVE JOB POSTING] Replace this text with the actual employer job description before generating an application.',
   },
 ];
 
@@ -102,14 +63,14 @@ export const JobStudio: React.FC<JobStudioProps> = ({
   onBackToProfile,
   initialJob,
 }) => {
-  const [jobTitle, setJobTitle] = useState(initialJob?.jobTitle || 'Senior Full-Stack Engineer');
-  const [companyName, setCompanyName] = useState(initialJob?.companyName || 'NexusFlow AI');
-  const [targetPlatform, setTargetPlatform] = useState<PlatformType>(initialJob?.targetPlatform || 'wellfound');
+  const [jobTitle, setJobTitle] = useState(initialJob?.jobTitle || '');
+  const [companyName, setCompanyName] = useState(initialJob?.companyName || '');
+  const [targetPlatform, setTargetPlatform] = useState<PlatformType>(initialJob?.targetPlatform || 'general');
   const [jobUrl, setJobUrl] = useState('');
-  const [salaryExpectation, setSalaryExpectation] = useState('$140,000 – $180,000 + Equity');
-  const [noticePeriod, setNoticePeriod] = useState('Immediate / 2 Weeks');
+  const [salaryExpectation, setSalaryExpectation] = useState('');
+  const [noticePeriod, setNoticePeriod] = useState('');
   const [jobDescription, setJobDescription] = useState(
-    initialJob?.jobDescription || SAMPLE_JOB_PRESETS?.[0]?.description || ''
+    initialJob?.jobDescription || ''
   );
 
   React.useEffect(() => {
@@ -125,7 +86,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
     setJobTitle(preset.title);
     setCompanyName(preset.company);
     setTargetPlatform(preset.platform as PlatformType);
-    setSalaryExpectation(preset.salary);
+    setSalaryExpectation('');
     setJobDescription(preset.description);
   };
 
@@ -164,7 +125,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
           <div className="bg-slate-950/80 border border-slate-800 p-4 rounded-2xl shrink-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-300 mb-2.5">
               <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span>Quick Job Preset Templates:</span>
+              <span>Example Job Templates (not live postings):</span>
             </div>
             <div className="flex flex-col gap-1.5">
               {SAMPLE_JOB_PRESETS.map((preset) => (
@@ -192,7 +153,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
           <div className="flex items-center gap-2.5">
             <HelpCircle className="h-4 w-4 shrink-0" />
             <span>
-              Tip: You have not analyzed your profiles yet. We will generate tailored responses using an automated candidate profile baseline.
+              Candidate source analysis is missing. Add your own source URLs or resume/background text and analyze them before generating an application. No candidate baseline is invented.
             </span>
           </div>
           <button
@@ -327,7 +288,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
               <input
                 type="text"
                 required
-                placeholder="e.g. Stripe / NexusFlow AI / Razorpay"
+                placeholder="Enter the employer's actual name"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
@@ -374,7 +335,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
           />
         </div>
 
-        {/* Action Button & Async Worker Progress Bar */}
+        {/* Action Button & Request-bound Processing Status */}
         <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-400">
             Platform Engine: <strong className="text-indigo-400 capitalize">{targetPlatform}</strong> Customizer
@@ -382,7 +343,7 @@ export const JobStudio: React.FC<JobStudioProps> = ({
 
           <button
             type="submit"
-            disabled={isGenerating}
+            disabled={isGenerating || !analysis}
             className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 flex items-center justify-center gap-2.5 transition-all duration-200 disabled:opacity-50"
           >
             {isGenerating ? (
