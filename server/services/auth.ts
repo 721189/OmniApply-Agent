@@ -3,7 +3,7 @@ import crypto from 'crypto';
 function getSecretKey(): string {
   const secret = process.env.JWT_SECRET || process.env.SECRET_KEY;
   if (!secret) {
-    if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    if (process.env.NODE_ENV === 'production' || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
       throw new Error('FATAL SECURITY ERROR: JWT_SECRET (or SECRET_KEY) environment variable must be defined in production environment.');
     }
     console.warn('[SECURITY WARNING] Neither JWT_SECRET nor SECRET_KEY is defined. Falling back to local development signing key.');
