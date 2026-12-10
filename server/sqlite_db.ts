@@ -940,7 +940,7 @@ export class SQLiteDatabase {
       return { user: this.sanitizeUser(existing), token, code };
     }
 
-    const id = `usr-${Date.now()}`;
+    const id = `usr-${randomUUID()}`;
     const passwordRecord = password ? hashPassword(password) : undefined;
     const newUser: StoredUser = {
       id,
