@@ -147,12 +147,12 @@ describe('Tenant isolation for tasks and referenced job context', () => {
       }),
     });
     expect(attackerUpdate.status).toBe(200);
-    const stored = await db.getJob(jobId);
+    const stored = await db.getJobForUser(jobId, owner.user.id);
     expect(stored?.id).toBe(jobId);
     expect(stored?.userId).toBe(owner.user.id);
     expect(stored?.createdAt).not.toBe('2000-01-01T00:00:00.000Z');
     expect(stored?.jobTitle).toBe('Updated Role');
-    expect(await db.getJob('attacker-chosen-id')).toBeUndefined();
+    expect(await db.getJobForUser('attacker-chosen-id', owner.user.id)).toBeUndefined();
 
     const crossTenantUpdate = await fetch(`${serverUrl}/api/jobs/${jobId}`, {
       method: 'PATCH',
