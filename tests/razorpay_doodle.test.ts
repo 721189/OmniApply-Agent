@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { createHmac } from 'node:crypto';
 import { 
   getRazorpayConfig, 
   createRazorpayOrder, 
-  verifyRazorpayPaymentSignature, 
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
   getDoodleLinks 
 } from '../server/services/razorpay';
 import { db } from '../server/sqlite_db';
@@ -42,6 +44,17 @@ describe('Razorpay & Doodle Integration Service', () => {
       if (previousSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
       else process.env.RAZORPAY_KEY_SECRET = previousSecret;
     }
+  });
+
+  it('verifies Razorpay webhook signatures over exact raw bytes', () => {
+    const secret = 'webhook-test-secret';
+    const rawBody = Buffer.from('{"event":"payment.captured","payload":{"id":"evt_1"}}');
+    const signature = createHmac('sha256', secret).update(rawBody).digest('hex');
+
+    expect(verifyRazorpayWebhookSignature(rawBody, signature, secret)).toBe(true);
+    expect(verifyRazorpayWebhookSignature(Buffer.from(rawBody.toString() + ' '), signature, secret)).toBe(false);
+    expect(verifyRazorpayWebhookSignature(rawBody, 'not-a-signature', secret)).toBe(false);
+    expect(verifyRazorpayWebhookSignature(rawBody, signature, undefined)).toBe(false);
   });
 
   it('must reject synthetic sandbox signatures', () => {
