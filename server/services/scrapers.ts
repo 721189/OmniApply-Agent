@@ -412,9 +412,9 @@ export async function scrapeGitHubProfile(urlOrUsername: string): Promise<{
           repoName: repo.name,
           stars: repo.stargazers_count || 0,
           forks: repo.forks_count || 0,
-          primaryLanguage: repo.language || 'TypeScript',
-          description: repo.description || 'Full-stack distributed cloud architecture & algorithms',
-          architecturalHighlights: `Engineered with ${repo.language || 'TypeScript'}, featuring modular microservices and automated CI/CD workflows.`,
+          primaryLanguage: repo.language || 'Not specified',
+          description: repo.description || '',
+          architecturalHighlights: '',
         });
       }
 
@@ -426,10 +426,10 @@ export async function scrapeGitHubProfile(urlOrUsername: string): Promise<{
       return {
         success: true,
         username,
-        totalRepos: userData.public_repos || repos.length || 18,
+        totalRepos: typeof userData.public_repos === 'number' ? userData.public_repos : repos.length,
         followers: userData.followers || 0,
         bio: userData.bio || '',
-        topLanguages: topLanguages.length > 0 ? topLanguages : ['TypeScript', 'Python', 'Go', 'React', 'Node.js'],
+        topLanguages,
         featuredRepos: featuredRepos.slice(0, 4),
         source: 'live_api',
       };
@@ -540,19 +540,19 @@ export async function scrapeLeetCodeProfile(urlOrUsername: string): Promise<{
         }
 
         const contest = data?.data?.userContestRanking;
-        const rating = contest?.rating ? Math.round(contest.rating) : 1850;
-        const topPercent = contest?.topPercentage ? `${contest.topPercentage.toFixed(1)}%` : 'Top 4.2%';
+        const rating = typeof contest?.rating === 'number' ? Math.round(contest.rating) : 0;
+        const topPercent = typeof contest?.topPercentage === 'number' ? `${contest.topPercentage.toFixed(1)}%` : 'Unavailable';
 
         return {
           success: true,
           username,
           metrics: {
-            totalSolved: total || easy + medium + hard || 420,
-            easySolved: easy || 140,
-            mediumSolved: medium || 230,
-            hardSolved: hard || 50,
+            totalSolved: total || easy + medium + hard,
+            easySolved: easy,
+            mediumSolved: medium,
+            hardSolved: hard,
             estimatedRating: rating,
-            topTopics: ['Dynamic Programming', 'Binary Trees', 'Graphs', 'Trie', 'Sliding Window'],
+            topTopics: [],
             globalRankingTopPercent: topPercent,
           },
           source: 'live_graphql',
@@ -635,13 +635,9 @@ export async function scrapeSubstackProfile(urlOrHandle: string): Promise<{
       return {
         success: true,
         handle,
-        publicationTopics: ['Distributed Systems', 'System Design & Scalability', 'AI Agent Workflows', 'Database Internals'],
-        notableArticles: articles.length > 0 ? articles : [
-          'Deconstructing Multi-Agent Orchestration & Streaming RAG',
-          'Zero-Downtime PostgreSQL Schema Migrations at Scale',
-          'Why Raft Consensus Matters in Modern Cloud Architecture',
-        ],
-        technicalDepthScore: 94,
+        publicationTopics: [],
+        notableArticles: articles,
+        technicalDepthScore: 0,
         source: 'live_rss',
       };
     }
