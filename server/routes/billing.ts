@@ -196,6 +196,18 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
       return res.status(502).json({ error: 'Payment provider could not create the order' });
     }
 
+    if (
+      providerOrder.amount !== amountMinor ||
+      providerOrder.currency !== 'INR' ||
+      providerOrder.receipt !== receipt ||
+      typeof providerOrder.id !== 'string' ||
+      !providerOrder.id.startsWith('order_')
+    ) {
+      await db.markPaymentOrderCreationFailed(id, user.id);
+      console.error('[Billing] Provider order response did not match the persisted order contract');
+      return res.status(502).json({ error: 'Payment provider returned an invalid order response' });
+    }
+
     const attached = await db.attachProviderOrderToPayment({
       id, userId: user.id, providerOrderId: providerOrder.id,
     });
