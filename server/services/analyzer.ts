@@ -440,11 +440,11 @@ Return a valid JSON object matching this schema strictly:
       analyzedAt: new Date().toISOString(),
       sourcesAnalyzed: {
         linkedin: false,
-        github: hasGithub,
-        leetcode: hasLeetcode,
-        substack: hasSubstack,
+        github: ghScrape.success,
+        leetcode: lcScrape.success,
+        substack: subScrape.success,
         twitter: false,
-        portfolio: hasPortfolio,
+        portfolio: Boolean(portfolioScrape?.success),
       },
     };
 
