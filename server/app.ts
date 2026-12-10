@@ -213,7 +213,13 @@ export async function createApp() {
       const parts = cookie.split('=');
       const name = parts.shift()?.trim();
       if (name) {
-        list[name] = decodeURIComponent(parts.join('=')).trim();
+        const rawValue = parts.join('=').trim();
+        try {
+          list[name] = decodeURIComponent(rawValue).trim();
+        } catch {
+          // Ignore malformed cookie values rather than allowing URI decoding to abort auth handling.
+          continue;
+        }
       }
     });
     return list;
