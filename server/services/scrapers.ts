@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { isIP } from 'node:net';
 import * as http from 'node:http';
 import * as https from 'node:https';
 
@@ -7,32 +7,66 @@ const MAX_PORTFOLIO_BYTES = 1_000_000;
 const MAX_PORTFOLIO_REDIRECTS = 3;
 const PORTFOLIO_TIMEOUT_MS = 5_000;
 
-const blockedAddresses = new BlockList();
-for (const subnet of [
-  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8',
-  '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
-  '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24',
-  '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
-]) {
-  const [network, prefix] = subnet.split('/');
-  blockedAddresses.addSubnet(network, Number(prefix), 'ipv4');
+const IPV4_BLOCKED_CIDRS = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const;
+
+const IPV6_BLOCKED_CIDRS = [
+  ['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b:1::', 48],
+  ['100::', 64], ['2001:db8::', 32], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+] as const;
+
+function ipv4ToBigInt(address: string): bigint {
+  return address.split('.').reduce((value, octet) => (value << 8n) | BigInt(Number(octet)), 0n);
 }
-for (const subnet of [
-  '::/128', '::1/128', '::ffff:0:0/96', '64:ff9b:1::/48', '100::/64',
-  '2001:db8::/32', 'fc00::/7', 'fe80::/10', 'ff00::/8',
-]) {
-  const [network, prefix] = subnet.split('/');
-  blockedAddresses.addSubnet(network, Number(prefix), 'ipv6');
+
+function ipv6ToBigInt(address: string): bigint | null {
+  if (address.includes('%')) return null;
+  let value = address.toLowerCase();
+  if (value.includes('.')) {
+    const lastColon = value.lastIndexOf(':');
+    if (lastColon < 0) return null;
+    const ipv4 = value.slice(lastColon + 1);
+    if (isIP(ipv4) !== 4) return null;
+    const number = ipv4ToBigInt(ipv4);
+    value = `${value.slice(0, lastColon)}:${((number >> 16n) & 0xffffn).toString(16)}:${(number & 0xffffn).toString(16)}`;
+  }
+
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const parts = [...left, ...Array(missing).fill('0'), ...right];
+  if (parts.length !== 8 || parts.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+  return parts.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
+}
+
+function isInCidr(address: bigint, network: bigint, prefix: number, bits: number): boolean {
+  const mask = prefix === 0 ? 0n : ((1n << BigInt(prefix)) - 1n) << BigInt(bits - prefix);
+  return (address & mask) === (network & mask);
 }
 
 export function isPubliclyRoutableAddress(address: string): boolean {
   const family = isIP(address);
-  if (!family) return false;
-  try {
-    return blockedAddresses.check(address);
-  } catch {
-    return false;
+  if (family === 4) {
+    const value = ipv4ToBigInt(address);
+    return !IPV4_BLOCKED_CIDRS.some(([network, prefix]) =>
+      isInCidr(value, ipv4ToBigInt(network), prefix, 32));
   }
+  if (family === 6) {
+    const value = ipv6ToBigInt(address);
+    if (value === null) return false;
+    return !IPV6_BLOCKED_CIDRS.some(([network, prefix]) => {
+      const networkValue = ipv6ToBigInt(network);
+      return networkValue !== null && isInCidr(value, networkValue, prefix, 128);
+    });
+  }
+  return false;
 }
 
 async function resolvePublicTarget(url: URL): Promise<{ address: string; family: number }> {
