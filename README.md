@@ -353,7 +353,7 @@ No license file is currently published in this repository. The MIT badge and any
 
 ## 💡 Honest Disclosures & Operational Constraints
 
-1. **Grounded in Public Signals**: The quality and specificity of generated applications depend entirely on your provided technical profiles. If a GitHub or LeetCode profile has limited public activity, the engine outputs concise, strictly verified materials rather than inventing placeholder projects.
+1. **Evidence-aware drafting**: Structured skills and project details are derived from successfully retrieved source data. When evidence is missing, the product leaves sections blank or requests candidate input. AI-generated narrative is a draft and must be reviewed; no ATS score or hiring outcome is guaranteed.
 2. **Human-in-the-Loop Required**: Always review generated cover notes, resume bullets, and salary parameters before submitting applications.
 3. **No Unattended Auto-Applying**: OmniApply AI is a drafting and preparation engine. It does not perform automated browser clicks on third-party job portals, keeping your accounts fully compliant with platform terms of service.
 4. **Third-Party API Rate Limits**: Public scrapers (GitHub, LeetCode, Substack) are subject to external rate limits. If rate limits are encountered, the engine gracefully falls back to structured template baselines.
