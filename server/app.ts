@@ -910,26 +910,12 @@ Guidelines:
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { jobTitle, companyName, targetPlatform } = req.body;
 
-      const candidate = (await db.getAnalysis(user.id)) || {
-        id: `cand-${user.id}`,
-        userId: user.id,
-        fullName: user.name || 'Candidate',
-        tagline: user.title || 'Software Engineer',
-        executiveSummary: '',
-        experienceLevel: 'Mid-Senior',
-        skillsMatrix: [],
-        githubMetrics: { username: 'developer', totalRepos: 24, topLanguages: ['TypeScript'], featuredRepos: [], commitFrequency: 'High', codeQualityRating: 94 },
-        leetcodeMetrics: { totalSolved: 480, easySolved: 160, mediumSolved: 260, hardSolved: 60, estimatedRating: 1950, topTopics: [], globalRankingTopPercent: 'Top 3.5%' },
-        linkedinHighlights: { headline: 'Software Engineer', yearsOfExp: 4, keyAchievements: [], industryDomains: [] },
-        substackInsights: { handle: 'engineer', publicationTopics: [], technicalDepthScore: 92, notableArticles: [] },
-        twitterSignals: { handle: 'engineer', publicBuildingFocus: [], domainAuthority: 'High' },
-        keyStrengths: [],
-        competitiveAdvantages: [],
-        growthAreas: [],
-        overallMarketFitScore: 94,
-        analyzedAt: new Date().toISOString(),
-        sourcesAnalyzed: { linkedin: true, github: true, leetcode: true, substack: true, twitter: true },
-      };
+      const candidate = await db.getAnalysis(user.id);
+      if (!candidate) {
+        return res.status(409).json({
+          error: 'Complete your career profile analysis before generating personalised follow-up messages.',
+        });
+      }
 
       const sequence = generateFollowUpSequence(candidate, jobTitle || 'Software Engineer', companyName || 'Target Company', targetPlatform);
       res.json({ success: true, sequence });
