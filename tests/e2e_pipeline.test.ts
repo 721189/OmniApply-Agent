@@ -152,7 +152,7 @@ describe('End-to-End Pipeline & Integration Test Suite', () => {
     };
 
     await db.saveJob(jobApp);
-    const fetched = await db.getJob(jobId);
+    const fetched = await db.getJobForUser(jobId, userId);
     expect(fetched?.id).toBe(jobId);
     expect(fetched?.companyName).toBe('CloudScale Inc');
 
@@ -177,7 +177,7 @@ describe('End-to-End Pipeline & Integration Test Suite', () => {
         locationTier: 'us_tier1_sf_ny',
         seniorityLevel: 'senior_l5',
       },
-    });
+    }, userId);
 
     expect(updatedJob?.status).toBe('offer');
     expect(updatedJob?.offerDetails?.baseSalary).toBe(195000);
