@@ -11,6 +11,11 @@ import {
 
 export const billingRouter = Router();
 
+// Hard fail-closed gate: provider order creation remains disabled until the
+// captured-payment verification and signed webhook reconciliation paths ship.
+const PAYMENT_RECONCILIATION_READY = false;
+
+
 /**
  * Public tier pricing and feature specifications (Razorpay & Doodle Powered)
  */
@@ -143,6 +148,12 @@ billingRouter.post('/razorpay/create-order', async (req: Request, res: Response)
     const user = await getUserFromReq(req);
     if (!user) {
       return res.status(401).json({ error: 'Authentication required to create a paid order' });
+    }
+    if (!PAYMENT_RECONCILIATION_READY) {
+      return res.status(503).json({
+        error: 'Paid checkout is temporarily unavailable. No payment has been initiated.',
+        code: 'PAID_CHECKOUT_DISABLED',
+      });
     }
 
     const planId = req.body?.tier;
