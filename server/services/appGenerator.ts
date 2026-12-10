@@ -46,8 +46,8 @@ Generate a complete, elite-tier application package for this specific job opport
 
 CANDIDATE INTELLIGENCE DOSSIER:
 - Full Name: ${candidate.fullName}
-- Tagline: ${candidate.tagline}
-- Summary: ${candidate.executiveSummary}
+- Experience level: ${candidate.experienceLevel} (do not infer employment history)
+- Source-derived skill categories: ${JSON.stringify(candidate.skillsMatrix)}
 - GitHub Metrics: @${candidate.githubMetrics.username}, ${candidate.githubMetrics.totalRepos} repos, Top languages: ${candidate.githubMetrics.topLanguages.join(', ')}
 - Featured Repos: ${JSON.stringify(candidate.githubMetrics.featuredRepos)}
 - LeetCode Metrics: ${candidate.leetcodeMetrics.totalSolved} problems solved (${candidate.leetcodeMetrics.mediumSolved} Medium, ${candidate.leetcodeMetrics.hardSolved} Hard), Contest Rating ~${candidate.leetcodeMetrics.estimatedRating}, Ranking: ${candidate.leetcodeMetrics.globalRankingTopPercent}
@@ -95,7 +95,7 @@ Return a strictly valid JSON object with the following schema:
       "expectedSalaryRange": "${salaryExpectation || '[CANDIDATE INPUT REQUIRED: salary expectation]'}"
     },
     "linkedin": {
-      "recruiterInMailSubject": "e.g. Application: ${jobTitle} | ${candidate.fullName} (GitHub & LeetCode profile enclosed)",
+      "recruiterInMailSubject": "Application: ${jobTitle} | ${candidate.fullName}",
       "recruiterInMailBody": "Factual recruiter outreach note. If the dossier lacks three supported examples, insert [CANDIDATE INPUT REQUIRED: ...] placeholders.",
       "connectionRequestNote": "Brief neutral connection request without unsupported claims about the candidate.",
       "easyApplyQnA": [
