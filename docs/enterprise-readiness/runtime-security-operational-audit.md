@@ -26,20 +26,22 @@ The previous middleware fell back to an in-memory counter when Upstash Redis was
 ### RT-002 — Malformed cookie encoding could throw during request authentication
 
 **Severity:** Medium  
-**Status:** Remediation implemented; exact-head CI pending.
+**Status:** Remediation implemented; exact-head CI passed.
 
 Both the active Express app and the shared auth middleware decoded cookie values without catching malformed percent-encoding. A malformed cookie could throw before the route handled the request.
 
 **Change:** Cookie parsing now ignores malformed values safely. A regression test verifies that a malformed session cookie produces an unauthenticated response rather than an application error.
 
-### RT-003 — Password hashing parameters are hard-coded and legacy-only
+### RT-003 — Password hashes lacked a versioned work factor and rehash-on-login
 
 **Severity:** Medium  
-**Status:** Open; migration design required.
+**Status:** Remediation implemented; exact-head CI passed.
 
-The password service uses PBKDF2-HMAC-SHA512 with 100,000 iterations and stores only hash and salt. The inspected implementation does not persist a per-hash work factor or expose a transparent rehash-on-login path.
+The previous password service used PBKDF2-HMAC-SHA512 with 100,000 iterations and unversioned salt metadata.
 
-**Required next step:** Design a versioned password-hash format and gradual rehash strategy that preserves existing account access. Do not simply change the iteration constant: doing so would invalidate existing hashes unless legacy verification remains supported. Review password length policy and login throttling together.
+**Change:** New hashes use a versioned PBKDF2-HMAC-SHA512 format with 210,000 iterations. Legacy unversioned 100,000-iteration hashes remain verifiable and are upgraded after a successful verified login. Registration and password change now require 12–128 characters. The UI no longer advertises a weak demo password.
+
+**Tests:** Versioned hash verification, legacy hash verification, rehash-on-login, and password policy regressions are covered.
 
 ### RT-004 — Cookie parsing and authentication are duplicated
 
@@ -79,7 +81,7 @@ The inspected request logging is console-based and does not demonstrate centrali
 
 ## Release decision
 
-The rate-limit, cookie-parser, task-failure-state, candidate-evidence, request-input, and product-disclosure remediations passed exact-head GitHub Actions run `48617846681` on `4be949049d933a86cad8e8bdbabf7ca6d3b50f0b`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
+The rate-limit, cookie-parser, password-hash upgrade, profile-default, task-failure-state, candidate-evidence, request-input, and product-disclosure remediations passed exact-head GitHub Actions run `48619440262` on `c9adeee8353fcd08b688c0d094677be375133155`. The open findings remain organisational-readiness blockers. Paid checkout remains disabled, and no merge or deployment is authorised by this audit.
 
 
 ### RT-008 — main branch is not protected
@@ -88,3 +90,20 @@ The rate-limit, cookie-parser, task-failure-state, candidate-evidence, request-i
 **Status:** Open.
 
 GitHub currently reports the `main` branch as unprotected, with no required status checks configured. Organisational release requires branch protection or a repository ruleset that enforces pull requests, required CI checks, and restrictions on force pushes and direct writes. This setting has not been changed in this tranche.
+
+
+### RT-009 — New accounts were assigned guessed public profile URLs
+
+**Severity:** High  
+**Status:** Remediation implemented; exact-head CI passed.
+
+The account-creation path derived LinkedIn, GitHub, LeetCode, Substack, and X URLs from a user's name. The app also loaded a fabricated candidate profile by default.
+
+**Change:** New accounts now store empty profile URL fields. The frontend starts with an empty candidate profile and no preloaded analysis. The optional local demo account uses a generic Demo User identity, empty source URLs, and is disabled unless both `NODE_ENV=development` and `ENABLE_DEMO_SEED=true` are set. The Doodle booking URL example is blank until an operator supplies a verified external URL.
+
+### RT-010 — Password policy and development seed controls were too permissive
+
+**Severity:** Medium  
+**Status:** Remediation implemented; exact-head CI passed.
+
+Registration and password changes now enforce a 12–128 character range. The demo account seed is no longer created in test, staging, or production by default, and the login UI no longer exposes a demo password hint.
