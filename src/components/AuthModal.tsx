@@ -9,7 +9,6 @@ import {
   Sparkles, 
   CheckCircle2, 
   AlertCircle,
-  Zap,
   Lock,
   RefreshCw
 } from 'lucide-react';
@@ -68,7 +67,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({ 
           name: name || email.split('@')[0], 
           email: email.trim(), 
-          password: password || 'demo-pass' 
+          password 
         }),
       });
       const parsed = await safeJson(res);
@@ -318,6 +317,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
                 <input
                   type="password"
+                  required
+                  minLength={6}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
