@@ -123,8 +123,8 @@ billingRouter.get('/subscription', async (req: Request, res: Response) => {
       tier,
       status: user.subscriptionStatus || 'active',
       isGuest: false,
-      razorpayPaymentId: (user as any).razorpayPaymentId,
-      razorpayOrderId: (user as any).razorpayOrderId,
+      // Provider identifiers are internal reconciliation data, not client-facing
+      // subscription metadata. Expose only the entitlement state and expiry.
       expiresAt: user.subscriptionExpiresAt,
       limits: {
         dossiersRemaining: isProOrAbove ? 9999 : Math.max(0, 5 - dossiersCount),
