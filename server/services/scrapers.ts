@@ -16,7 +16,9 @@ const IPV4_BLOCKED_CIDRS = [
 
 const IPV6_BLOCKED_CIDRS = [
   ['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b:1::', 48],
-  ['100::', 64], ['2001:db8::', 32], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+  ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2001:10::', 28],
+  ['2001:20::', 28], ['2002::', 16], ['64:ff9b::', 96], ['fc00::', 7],
+  ['fe80::', 10], ['ff00::', 8],
 ] as const;
 
 function ipv4ToBigInt(address: string): bigint {
@@ -69,6 +71,20 @@ export function isPubliclyRoutableAddress(address: string): boolean {
   return false;
 }
 
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timeoutId: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 async function resolvePublicTarget(url: URL): Promise<{ address: string; family: number }> {
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') ||
@@ -79,7 +95,11 @@ async function resolvePublicTarget(url: URL): Promise<{ address: string; family:
   const literalFamily = isIP(hostname);
   const addresses = literalFamily
     ? [{ address: hostname, family: literalFamily }]
-    : await dnsLookup(hostname, { all: true, verbatim: true });
+    : await withTimeout(
+        dnsLookup(hostname, { all: true, verbatim: true }),
+        PORTFOLIO_TIMEOUT_MS,
+        'Portfolio DNS resolution timed out.',
+      );
 
   if (!addresses.length || addresses.some((entry) => !isPubliclyRoutableAddress(entry.address))) {
     throw new Error('Portfolio URL resolves to a non-public or reserved IP address.');
@@ -107,18 +127,21 @@ async function requestPinnedPortfolioPage(url: URL, address: { address: string; 
       const location = response.headers.location;
       const contentType = String(response.headers['content-type'] || '').toLowerCase();
       if ([301, 302, 303, 307, 308].includes(status)) {
+        clearTimeout(timeoutId);
         response.resume();
         settled = true;
         resolve({ status, location, contentType, body: '' });
         return;
       }
       if (status < 200 || status >= 300) {
+        clearTimeout(timeoutId);
         response.resume();
         settled = true;
         resolve({ status, contentType, body: '' });
         return;
       }
       if (contentType && !/(text\/html|application\/xhtml\+xml)/i.test(contentType)) {
+        clearTimeout(timeoutId);
         response.resume();
         settled = true;
         resolve({ status: 415, contentType, body: '' });
@@ -131,6 +154,7 @@ async function requestPinnedPortfolioPage(url: URL, address: { address: string; 
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         total += buffer.length;
         if (total > MAX_PORTFOLIO_BYTES) {
+          clearTimeout(timeoutId);
           response.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
           req.destroy(new Error('Portfolio response exceeds the 1 MB limit.'));
           if (!settled) {
@@ -142,12 +166,14 @@ async function requestPinnedPortfolioPage(url: URL, address: { address: string; 
         chunks.push(buffer);
       });
       response.on('end', () => {
+        clearTimeout(timeoutId);
         if (!settled) {
           settled = true;
           resolve({ status, contentType, body: Buffer.concat(chunks).toString('utf8') });
         }
       });
       response.on('error', (error) => {
+        clearTimeout(timeoutId);
         if (!settled) {
           settled = true;
           reject(error);
@@ -155,8 +181,9 @@ async function requestPinnedPortfolioPage(url: URL, address: { address: string; 
       });
     });
 
-    req.setTimeout(PORTFOLIO_TIMEOUT_MS, () => req.destroy(new Error('Portfolio request timed out.')));
+    const timeoutId = setTimeout(() => req.destroy(new Error('Portfolio request timed out.')), PORTFOLIO_TIMEOUT_MS);
     req.on('error', (error) => {
+      clearTimeout(timeoutId);
       if (!settled) {
         settled = true;
         reject(error);
@@ -369,7 +396,7 @@ export async function scrapePortfolioWebsite(rawUrl: string): Promise<PortfolioS
         fullTextSnippet,
       };
   } catch (err) {
-    console.warn(`[Portfolio Scraper] Could not fetch ${targetUrl}:`, err);
+    console.warn('[Portfolio Scraper] Portfolio source unavailable or rejected:', err instanceof Error ? err.message : 'Unknown error');
   }
 
   // Unavailable sources must remain unavailable; never manufacture candidate skills.
