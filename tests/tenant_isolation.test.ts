@@ -198,4 +198,46 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     expect(afterVerification.status).toBe(200);
   });
 
+  it('imports backup jobs under new IDs without overwriting another tenant records', async () => {
+    const suffix = Date.now();
+    const source = await db.createUser('Backup Source', `backup-source-${suffix}@example.org`, 'StrongPass123!');
+    const destination = await db.createUser('Backup Destination', `backup-dest-${suffix}@example.org`, 'StrongPass123!');
+    const sourceJobId = `source-job-${suffix}`;
+    await db.saveJob({
+      id: sourceJobId,
+      userId: source.user.id,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      jobTitle: 'Source Private Role',
+      companyName: 'Source Private Company',
+      targetPlatform: 'wellfound',
+      jobDescription: 'Source private description',
+      status: 'prepared',
+      applicationPackage: {} as any,
+    } as any);
+
+    const imported = await db.importUserData(destination.user.id, {
+      jobApplicationRecords: [{
+        id: sourceJobId,
+        userId: source.user.id,
+        jobTitle: 'Imported Copy',
+        companyName: 'Destination Company',
+        targetPlatform: 'wellfound',
+        jobDescription: 'Imported description',
+        status: 'prepared',
+        applicationPackage: {},
+      }],
+    });
+    expect(imported).toBe(true);
+
+    const original = await db.getJob(sourceJobId);
+    expect(original?.userId).toBe(source.user.id);
+    expect(original?.companyName).toBe('Source Private Company');
+
+    const destinationJobs = await db.getAllJobs(destination.user.id);
+    expect(destinationJobs).toHaveLength(1);
+    expect(destinationJobs[0].id).not.toBe(sourceJobId);
+    expect(destinationJobs[0].companyName).toBe('Destination Company');
+  });
+
 });
