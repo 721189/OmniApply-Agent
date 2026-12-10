@@ -486,6 +486,9 @@ export class SQLiteDatabase {
     if (!isValid) {
       return { success: false, error: 'Invalid password.' };
     }
+    if (!user.isVerified) {
+      return { success: false, error: 'Please verify your email before signing in.' };
+    }
 
     const { token } = generateSignedToken(user.id, user.tokenVersion || 1);
     this.userTokensMap.set(token, user.id);
