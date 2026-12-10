@@ -122,8 +122,8 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
     tailoredBioDraft !== (pkg.tailoredBio || '') ||
     JSON.stringify(screeningDrafts) !== JSON.stringify(pkg.screeningQuestions || []) ||
     JSON.stringify(platformDrafts) !== JSON.stringify(pkg.platformSpecific || {});
-  const requiresCandidateReview =
-    (pkg.candidateReviewRequired !== false && !pkg.reviewConfirmedAt) || hasUnsavedDraftChanges;
+  const reviewPreviouslyConfirmed = pkg.candidateReviewRequired === false && Boolean(pkg.reviewConfirmedAt);
+  const requiresCandidateReview = !reviewPreviouslyConfirmed || hasUnsavedDraftChanges;
 
   const handleCopy = (text: string, sectionKey: string) => {
     navigator.clipboard.writeText(text);
