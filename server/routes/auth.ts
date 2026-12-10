@@ -87,7 +87,9 @@ router.post('/logout', async (req: Request, res: Response) => {
     return res.json({ success: true, message: 'Logged out successfully' });
   } catch (err: any) {
     clearSessionCookie(res);
-    return res.json({ success: true, message: 'Logged out' });
+    // Clearing the browser cookie is not server-side revocation. Report failure
+    // so clients do not mistake a still-valid bearer token for a revoked session.
+    return res.status(503).json({ error: 'Session revocation is temporarily unavailable. Please retry logout.' });
   }
 });
 
