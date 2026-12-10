@@ -63,7 +63,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
     script.async = true;
     script.onload = () => setRazorpayScriptLoaded(true);
     script.onerror = () => {
-      console.warn('[Razorpay Notice]: Standard SDK script blocked or offline. Falling back to sandbox payment simulator.');
+      console.warn('[Razorpay Notice]: Standard SDK script could not be loaded. Paid checkout remains unavailable.');
     };
     document.body.appendChild(script);
 
@@ -154,15 +154,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
         return;
       }
 
-      // Sandbox / Test Mode Simulator Flow (Seamless for Preview & Local Testing)
-      const testPaymentId = `pay_rzp_${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-      await verifyAndCompletePayment({
-        razorpay_order_id: orderData.orderId,
-        razorpay_payment_id: testPaymentId,
-        razorpay_signature: 'sig_sandbox_verified',
-        tier,
-        headers,
-      });
+      throw new Error('Razorpay Checkout could not be initialized. No payment was initiated.');
 
     } catch (err: any) {
       console.error('[Razorpay Checkout Error]:', err);
