@@ -683,9 +683,18 @@ export async function createApp() {
         saveImmediately?: boolean;
       };
 
-      if (!jobTitle || !companyName) {
+      if (
+        typeof jobTitle !== 'string' || !jobTitle.trim() ||
+        typeof companyName !== 'string' || !companyName.trim()
+      ) {
         return res.status(400).json({ error: 'Job title and Company name are required' });
       }
+
+      const safeJobTitle = jobTitle.trim().slice(0, 200);
+      const safeCompanyName = companyName.trim().slice(0, 200);
+      const safeJobDescription = typeof jobDescription === 'string' ? jobDescription.slice(0, 50000) : '';
+      const supportedPlatforms: PlatformType[] = ['wellfound', 'linkedin', 'internshala', 'greenhouse', 'lever', 'general'];
+      const safeTargetPlatform = supportedPlatforms.includes(targetPlatform) ? targetPlatform : 'wellfound';
 
       const userId = user.id;
 
@@ -704,14 +713,14 @@ export async function createApp() {
         type: 'application_generation',
         status: 'running',
         progress: 15,
-        currentStage: `Tailoring Application Package for ${targetPlatform.toUpperCase()}`,
+        currentStage: `Tailoring Application Package for ${safeTargetPlatform.toUpperCase()}`,
         workerId,
         createdAt: new Date().toISOString(),
         logs: [
           {
             timestamp: new Date().toISOString(),
             level: 'info',
-            message: `Request-bound application generation started for ${companyName} (${jobTitle}).`,
+            message: `Request-bound application generation started for ${safeCompanyName} (${safeJobTitle}).`,
             workerId,
             stage: 'Job Ingestion',
           },
@@ -722,10 +731,10 @@ export async function createApp() {
 
       const applicationPackage = await generateApplicationPackage(
         candidate,
-        jobTitle,
-        companyName,
-        targetPlatform || 'wellfound',
-        jobDescription || '',
+        safeJobTitle,
+        safeCompanyName,
+        safeTargetPlatform,
+        safeJobDescription,
         salaryExpectation,
         noticePeriod,
         async (progress, stage, log) => {
@@ -742,16 +751,16 @@ export async function createApp() {
       task.result = applicationPackage;
       await db.saveTask(task);
 
-      const jobId = `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const jobId = `job-${randomUUID()}`;
       const jobApplication: JobApplication = {
         id: jobId,
         userId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        jobTitle,
-        companyName,
-        targetPlatform: targetPlatform || 'wellfound',
-        jobDescription,
+        jobTitle: safeJobTitle,
+        companyName: safeCompanyName,
+        targetPlatform: safeTargetPlatform,
+        jobDescription: safeJobDescription,
         salaryExpectation,
         noticePeriod,
         status: 'prepared',
