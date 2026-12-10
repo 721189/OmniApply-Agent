@@ -182,14 +182,14 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-bold text-white tracking-tight">
-                  Instant ATS Resume Audit & Scorecard
+                  Resume-to-Job Keyword Review
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                   Free Tool
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Audited against modern ATS parsers (Greenhouse, Lever, Workday) with AI keyword analysis.
+                Compares supplied resume text with the job description. This is not an employer-specific ATS parser simulation or compatibility certification.
               </p>
             </div>
           </div>
@@ -222,8 +222,8 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div className="flex items-center gap-6">
                   {/* Radial Score */}
                   <div className={`h-24 w-24 rounded-2xl border-2 flex flex-col items-center justify-center font-mono ${getScoreColor(scanResult.score)} shadow-xl`}>
-                    <span className="text-3xl font-extrabold tracking-tight">{scanResult.score}%</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider">Grade {scanResult.grade}</span>
+                    <span className="text-lg font-extrabold tracking-tight">Not scored</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Keyword review only</span>
                   </div>
 
                   <div>
@@ -234,7 +234,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                       <span className="text-xs text-slate-400">@ {companyName || 'Target Company'}</span>
                     </div>
                     <p className="text-xs text-slate-300 max-w-md">
-                      Estimated recruiter callback rate: <strong className="text-emerald-400">{scanResult.estimatedCallbackProbability}</strong>
+                      Recruiter callback probability: <strong className="text-slate-200">Not estimated; no validated prediction model is used.</strong>
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
@@ -356,7 +356,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white">Want OmniApply to bridge these missing keywords?</h4>
                   <p className="text-[11px] text-slate-300">
-                    Deploy your autonomous agent to rewrite bullet points, extract GitHub proof, and score 95%+ in Job Studio.
+                    Use Job Studio to prepare a draft. Confirm every project, skill, achievement, and experience claim before submitting.
                   </p>
                 </div>
                 <button
@@ -460,7 +460,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <Zap className="h-4 w-4 text-amber-400" />
-                  <span>Instant semantic keyword match against Greenhouse & Lever criteria</span>
+                  <span>Exact keyword overlap from the supplied text; no ATS parser simulation.</span>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -477,7 +477,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4" />
-                        <span>Calculate ATS Match Score</span>
+                        <span>Review Keyword Overlap</span>
                       </>
                     )}
                   </button>
