@@ -122,11 +122,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const faqs = [
     {
       q: 'How does OmniApply differ from generic AI resume tools?',
-      a: 'Most tools generate generic, hallucinated buzzwords that ATS filters and technical hiring managers immediately reject. OmniApply reverse-engineers your actual GitHub repositories, Git commit diffs, LeetCode algorithm percentiles, and system architecture. Every claim in your dossier cites provable, real-world technical artifacts.',
+      a: 'OmniApply helps turn your experience into focused application materials. Where connected sources are available, it can use repository and profile signals to add context. Review the evidence, correct details, and keep control of what you submit.',
     },
     {
       q: 'How does the Razorpay checkout integration work?',
-      a: 'OmniApply integrates with Razorpay to provide secure, frictionless commercial checkout worldwide. Candidates in India can pay instantly via UPI (Google Pay, PhonePe, Paytm, CRED), NetBanking across 50+ banks, RuPay/Visa/Mastercard debit and credit cards, and EMI. International candidates can transact in USD with zero conversion friction.',
+      a: 'Paid checkout is not available yet. We are completing payment reconciliation, subscription renewals, refunds, and operational safeguards before accepting payments. You can explore the plans, but no charge can be initiated at this stage.',
     },
     {
       q: 'What is the Doodle 1:1 Executive Advisory session?',
@@ -134,11 +134,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       q: 'Is my private code and repository data kept confidential?',
-      a: 'Yes, absolutely. OmniApply processes repository metadata and AST tokens through isolated memory buffers and encrypted sessions. Your code is never sold or used to train public models. You retain 100% intellectual property ownership of your dossiers and resume packages.',
+      a: 'Connect only the accounts and sources you want to use. Before sharing sensitive repository or career information, review the permissions you grant and the privacy terms presented by the service. You remain responsible for reviewing generated materials before sharing them with an employer.',
     },
     {
       q: 'Can I export my customized resumes to PDF or ATS text format?',
-      a: 'Yes! OmniApply exports pixel-perfect, clean single-page PDF resumes formatted with strict ATS margins, standardized section headers (Greenhouse, Lever, Workday approved), and copy-pasteable Markdown packages.',
+      a: 'You can prepare and review application materials in the workspace. Export options and formatting may vary by document type; always check the final file before submitting it to an employer.',
     },
   ];
 
@@ -166,7 +166,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <span className="px-1.5 py-0.2 bg-indigo-500/30 text-indigo-300 font-bold rounded text-[9px] uppercase tracking-wider border border-indigo-500/40">
               v2.0 Release
             </span>
-            <span><strong>Engineering Career Engine:</strong> Autonomous job application preparation grounded in your actual code & repositories</span>
+            <span><strong>Your work, clearly presented.</strong> Career preparation built around real experience and verifiable sources</span>
           </span>
           <button
             onClick={onOpenAtsScan}
@@ -197,7 +197,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                 </div>
                 <p className="hidden md:block text-[11px] text-slate-400">
-                  Autonomous Career Intelligence & Application Engine
+                  A clearer path from experience to opportunity
                 </p>
               </div>
             </div>
@@ -1202,7 +1202,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div>
               <span className="font-bold text-slate-300">OmniApply AI</span>
-              <p className="text-[11px] text-slate-500">Autonomous Engineering Career Intelligence</p>
+              <p className="text-[11px] text-slate-500">Career intelligence, made practical</p>
             </div>
           </div>
 
@@ -1214,7 +1214,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               ATS Scanner
             </button>
             <button onClick={onOpenPricing} className="hover:text-white transition-colors cursor-pointer">
-              Razorpay Pricing
+              Plans & pricing
             </button>
             <button onClick={onOpenDoodle} className="hover:text-white transition-colors cursor-pointer">
               Doodle 1:1 Booking
@@ -1226,7 +1226,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="text-[11px] text-slate-500 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>All Systems Operational • v2.0 Release</span>
+            <span>Product preview • Features and availability may change</span>
           </div>
         </div>
       </footer>
