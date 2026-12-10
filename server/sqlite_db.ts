@@ -644,7 +644,39 @@ export class SQLiteDatabase {
         return 'not_eligible';
       }
 
-      const expiresAt = new Date(now);
+      const userResult = pgClient
+        ? await pgClient.query(
+            'SELECT tier, subscription_status, subscription_expires_at FROM users WHERE id = $1 AND is_verified = 1 FOR UPDATE',
+            [input.userId]
+          )
+        : (() => {
+            const stmt = dbInstance!.prepare(
+              'SELECT tier, subscription_status, subscription_expires_at FROM users WHERE id = ? AND is_verified = 1',
+              [input.userId]
+            );
+            const row = stmt.step() ? stmt.getAsObject() : undefined;
+            stmt.free();
+            return { rows: row ? [row] : [] };
+          })();
+      const currentUser = userResult.rows[0];
+      if (!currentUser) {
+        if (pgClient) await pgClient.query('ROLLBACK');
+        else dbInstance!.run('ROLLBACK');
+        return 'not_eligible';
+      }
+
+      // A manually purchased renewal extends an unexpired paid term rather
+      // than shortening it by resetting expiry from the payment date.
+      const currentExpiry = currentUser.subscription_expires_at
+        ? new Date(currentUser.subscription_expires_at)
+        : undefined;
+      const hasUnexpiredPaidTerm =
+        ['pro', 'executive'].includes(currentUser.tier) &&
+        ['active', 'cancelled'].includes(currentUser.subscription_status) &&
+        currentExpiry !== undefined &&
+        Number.isFinite(currentExpiry.getTime()) &&
+        currentExpiry.getTime() > now.getTime();
+      const expiresAt = hasUnexpiredPaidTerm ? new Date(currentExpiry!) : new Date(now);
       const months = order.billing_cycle === 'quarterly' ? 3 : 1;
       const originalDay = expiresAt.getUTCDate();
       expiresAt.setUTCDate(1);
@@ -768,14 +800,34 @@ export class SQLiteDatabase {
   // --- Fast In-Memory Cache + Persistent Database Fallback + HMAC Stateless Token Verification ---
   private userTokensMap: Map<string, string> = new Map();
 
+  private async expireDueSubscriptionEntitlements(userId?: string, email?: string): Promise<void> {
+    const now = new Date().toISOString();
+    const scope = userId ? 'id = ?' : 'email = ?';
+    const value = userId || email?.toLowerCase();
+    if (!value) return;
+    await runSql(
+      `UPDATE users
+       SET tier = 'free', subscription_status = 'expired'
+       WHERE ${scope}
+         AND tier IN ('pro', 'executive')
+         AND subscription_status IN ('active', 'cancelled')
+         AND subscription_expires_at IS NOT NULL
+         AND subscription_expires_at <= ?`,
+      [value, now]
+    );
+  }
+
   async getUserById(id: string): Promise<StoredUser | undefined> {
+    await this.expireDueSubscriptionEntitlements(id);
     const row = await getSql<any>('SELECT * FROM users WHERE id = ?;', [id]);
     if (!row) return undefined;
     return this.mapUserRow(row);
   }
 
   async getUserByEmail(email: string): Promise<StoredUser | undefined> {
-    const row = await getSql<any>('SELECT * FROM users WHERE email = ?;', [email.toLowerCase()]);
+    const normalizedEmail = email.toLowerCase();
+    await this.expireDueSubscriptionEntitlements(undefined, normalizedEmail);
+    const row = await getSql<any>('SELECT * FROM users WHERE email = ?;', [normalizedEmail]);
     if (!row) return undefined;
     return this.mapUserRow(row);
   }
