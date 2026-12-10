@@ -9,21 +9,27 @@ export const parseCookies = (req: Request): Record<string, string> => {
     const parts = cookie.split('=');
     const name = parts.shift()?.trim();
     if (name) {
-      list[name] = decodeURIComponent(parts.join('=')).trim();
+      const rawValue = parts.join('=').trim();
+      try {
+        list[name] = decodeURIComponent(rawValue).trim();
+      } catch {
+        // Ignore malformed cookie values rather than allowing URI decoding to abort auth handling.
+        return;
+      }
     }
   });
   return list;
 };
 
 export const setSessionCookie = (res: Response, token: string) => {
-  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
   res.setHeader('Set-Cookie', [
     `omniapply_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isProd ? '; Secure' : ''}`
   ]);
 };
 
 export const clearSessionCookie = (res: Response) => {
-  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
   res.setHeader('Set-Cookie', [
     `omniapply_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${isProd ? '; Secure' : ''}`
   ]);
@@ -58,7 +64,7 @@ export const getOrSetGuestId = (req: Request, res: Response): string => {
     return cookies.omniapply_guest_id;
   }
   const guestId = `guest_${Math.random().toString(36).substring(2, 10)}_${Date.now()}`;
-  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
   const cookieStr = `omniapply_guest_id=${guestId}; Path=/; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
   const existing = res.getHeader('Set-Cookie');

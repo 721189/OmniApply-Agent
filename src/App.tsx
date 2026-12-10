@@ -22,7 +22,6 @@ import {
   JobStatus,
   TabType
 } from './types';
-import * as MockData from './data/mockProfiles';
 import { AlertCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { apiFetch } from './utils/apiClient';
 
@@ -48,19 +47,17 @@ export default function App() {
     targetPlatform?: PlatformType;
   } | null>(null);
   
-  // Profile URLs state - default to first rich preset
-  const [urls, setUrls] = useState<ProfileUrls>(
-    (MockData as any).SAMPLE_PROFILE_PRESETS?.[0]?.urls || {
-      linkedin: 'https://linkedin.com/in/alexchen-dev',
-      github: 'https://github.com/alexchen-dev',
-      leetcode: 'https://leetcode.com/u/alexchen_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/alexchen_dev',
-    }
-  );
-  const [analysis, setAnalysis] = useState<CandidateAnalysis | null>(
-    (MockData as any).DEFAULT_SAMPLE_ANALYSIS || null
-  );
+  // Candidate evidence starts empty. Never prefill another person's profile or analysis.
+  const [urls, setUrls] = useState<ProfileUrls>({
+    linkedin: '',
+    github: '',
+    leetcode: '',
+    substack: '',
+    twitter: '',
+    portfolio: '',
+    resumeText: '',
+  });
+  const [analysis, setAnalysis] = useState<CandidateAnalysis | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [activeTask, setActiveTask] = useState<AgentTask | null>(null);
 
@@ -531,7 +528,7 @@ export default function App() {
                 onDeleteJob={handleDeleteJob}
                 onCreateNewApplication={() => setActiveTab('studio')}
                 onRefreshJobs={fetchSavedJobs}
-                candidateName={currentUser?.name || analysis?.fullName || 'Alex Chen'}
+                candidateName={currentUser?.name || analysis?.fullName || 'Candidate'}
               />
             )}
 

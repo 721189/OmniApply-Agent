@@ -26,45 +26,9 @@ import {
   Sliders,
   AlertCircle
 } from 'lucide-react';
-import { ProfileUrls, CandidateAnalysis, AgentTask, SampleProfilePreset } from '../types';
+import { ProfileUrls, CandidateAnalysis, AgentTask } from '../types';
 import { apiFetch } from '../utils/apiClient';
-import * as MockData from '../data/mockProfiles';
 
-const FALLBACK_PROFILE_PRESETS: SampleProfilePreset[] = [
-  {
-    id: 'preset-alex',
-    name: 'Alex Chen',
-    role: 'Staff Full-Stack & AI Systems Engineer',
-    urls: {
-      linkedin: 'https://linkedin.com/in/alexchen-dev',
-      github: 'https://github.com/alexchen-dev',
-      leetcode: 'https://leetcode.com/u/alexchen_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/alexchen_dev',
-      portfolio: 'https://alexchen.dev',
-      resumeText: 'Experienced Staff Full-Stack & AI Systems Engineer with 6+ years architecting high-throughput distributed systems, vector retrieval engines, agentic LLM pipelines, and production React applications. Proficient in TypeScript, React, Node.js, Go, Python, PostgreSQL, and Docker.',
-    },
-  },
-  {
-    id: 'preset-backend',
-    name: 'Elena Rostova',
-    role: 'Principal Distributed Systems Engineer',
-    urls: {
-      linkedin: 'https://linkedin.com/in/elena-rostova-systems',
-      github: 'https://github.com/erostova-core',
-      leetcode: 'https://leetcode.com/u/rostova_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/elena_systems',
-      portfolio: 'https://elena-systems.io',
-      resumeText: 'Principal Systems Architect specializing in sub-millisecond query engines, distributed consensus (Raft/Paxos), Postgres optimization, and cloud-native infrastructure.',
-    },
-  },
-];
-
-export const SAMPLE_PROFILE_PRESETS: SampleProfilePreset[] =
-  (MockData as any).SAMPLE_PROFILE_PRESETS && Array.isArray((MockData as any).SAMPLE_PROFILE_PRESETS) && (MockData as any).SAMPLE_PROFILE_PRESETS.length > 0
-    ? (MockData as any).SAMPLE_PROFILE_PRESETS
-    : FALLBACK_PROFILE_PRESETS;
 
 interface ProfileHubProps {
   urls: ProfileUrls;
@@ -87,16 +51,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   onProceedToStudio,
   userName,
 }) => {
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('preset-fullstack');
   const [skillSearch, setSkillSearch] = useState('');
   const [activeSkillCategory, setActiveSkillCategory] = useState<string>('all');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [liveScrapeStatus, setLiveScrapeStatus] = useState<{ [key: string]: { checking?: boolean; success?: boolean; details?: string } }>({});
-
-  const handleApplyPreset = (preset: SampleProfilePreset) => {
-    setSelectedPresetId(preset.id || preset.name);
-    setUrls(preset.urls);
-  };
 
   const handleUrlChange = (platform: keyof ProfileUrls, value: string) => {
     setUrls((prev) => ({
@@ -130,7 +88,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
       } else {
         setLiveScrapeStatus((prev) => ({
           ...prev,
-          [platform]: { checking: false, success: false, details: 'Offline fallback active' },
+          [platform]: { checking: false, success: false, details: 'Source could not be retrieved' },
         }));
       }
     } catch (err) {
@@ -171,37 +129,14 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               Cross-Platform Candidate Intelligence Hub
             </h1>
             <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Input and manage your LinkedIn, GitHub, LeetCode, Substack, and Twitter/X footprints. The AI agent extracts, correlates, and analyzes your verified technical contributions to build an authoritative candidate dossier.
+              Provide GitHub, LeetCode, Substack, portfolio URLs, and resume/background text. LinkedIn and X/Twitter content is not currently retrieved. Only successfully retrieved source data is used for structured evidence; AI-generated narrative still requires candidate review.
             </p>
           </div>
-
-          {/* Quick Presets */}
-          <div className="bg-slate-950/80 border border-slate-800 p-4 rounded-2xl shrink-0">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-300 mb-2.5">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span>Load 1-Click Profile Preset:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(SAMPLE_PROFILE_PRESETS || []).map((preset, idx) => {
-                const presetKey = preset.id || `preset-${idx}`;
-                const roleLabel = preset.role ? ` (${preset.role.split(' ')[0]})` : '';
-                return (
-                  <button
-                    key={presetKey}
-                    onClick={() => handleApplyPreset(preset)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
-                      selectedPresetId === (preset.id || preset.name)
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                        : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    {preset.name}{roleLabel}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
+      </div>
+
+      <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+        Add your own supported profile URLs or resume/background text. No sample candidate identity or third-party profile is preloaded.
       </div>
 
       {/* Grid: 1. URL Input & Scraping Engine | 2. Live Task Progress */}
@@ -216,7 +151,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-white">Platform Profiles & URLs</h2>
-                <p className="text-[11px] text-slate-400">Manage your connected social & code profiles</p>
+                <p className="text-[11px] text-slate-400">Enter supported source URLs and optional profile references</p>
               </div>
             </div>
             <span className="text-[10px] px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full font-medium">
@@ -230,7 +165,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
                 <span className="flex items-center gap-1.5">
                   <Linkedin className="h-3.5 w-3.5 text-blue-400" />
-                  <span>LinkedIn Profile</span>
+                  <span>LinkedIn Profile (reference only; not ingested)</span>
                 </span>
                 <span className="text-[10px] text-slate-500">Public profile URL</span>
               </label>
@@ -352,7 +287,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               <label className="flex items-center justify-between text-xs font-semibold text-slate-300 mb-1.5">
                 <span className="flex items-center gap-1.5">
                   <Twitter className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Twitter / X Profile</span>
+                  <span>Twitter / X Profile (reference only; not ingested)</span>
                 </span>
                 <span className="text-[10px] text-slate-500">#buildinpublic Signals</span>
               </label>
@@ -449,14 +384,13 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     <p className="text-xs text-slate-300 mt-1">{analysis.tagline}</p>
                   </div>
 
-                  {/* Market Fit Score Meter */}
+                  {/* Source coverage replaces unvalidated market-fit scoring */}
                   <div className="flex items-center gap-3 bg-slate-950 px-4 py-2.5 rounded-2xl border border-slate-800 shrink-0">
                     <div className="text-right">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Market Fit Score</div>
-                      <div className="text-lg font-extrabold text-emerald-400">{analysis.overallMarketFitScore} / 100</div>
-                    </div>
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-xs">
-                      <TrendingUp className="h-5 w-5" />
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Sources Retrieved</div>
+                      <div className="text-lg font-extrabold text-slate-200">
+                        {[analysis.sourcesAnalyzed?.github, analysis.sourcesAnalyzed?.leetcode, analysis.sourcesAnalyzed?.substack, analysis.sourcesAnalyzed?.portfolio].filter(Boolean).length} / 4
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -552,7 +486,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     </div>
                     <span className="text-[10px] px-2 py-0.5 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 rounded-full font-semibold">
                       {analysis.sourcesAnalyzed?.github && analysis.githubMetrics?.totalRepos > 0
-                        ? `Quality: ${analysis.githubMetrics.codeQualityRating}/100`
+                        ? 'Quality assessment: Not scored'
                         : 'Not Linked'}
                     </span>
                   </div>
@@ -608,7 +542,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-indigo-400 font-bold text-xs">
                       <Globe className="h-4 w-4" />
-                      <span>Verified Personal Portfolio & Website</span>
+                      <span>Portfolio URL</span>
                     </div>
                     {analysis.portfolioDetails.url && (
                       <a 
@@ -650,10 +584,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
                       <ShieldCheck className="h-4 w-4" />
-                      <span>Verified Evidence & Proof Matrix (Zero AI Hallucination)</span>
+                      <span>Retrieved Evidence & Source References</span>
                     </div>
                     <span className="text-[10px] px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded-full font-semibold border border-emerald-500/30">
-                      {analysis.verifiedEvidence.length} Live Items Ingested
+                      {analysis.verifiedEvidence.length} Source Items Retrieved
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -691,7 +625,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                     <span>Substack Technical Thought Leadership</span>
                   </div>
                   <p className="text-slate-300 text-[11px]">
-                    Technical Depth: <strong className="text-white">{analysis.substackInsights.technicalDepthScore}/100</strong>
+                    Technical depth: <strong className="text-white">Not scored</strong>
                   </p>
                   <ul className="list-disc list-inside text-[11px] text-slate-400 space-y-0.5">
                     {analysis.substackInsights.notableArticles.slice(0, 2).map((art, i) => (
@@ -723,7 +657,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div className="flex items-center gap-2 text-xs font-bold text-white">
                     <Cpu className="h-4 w-4 text-indigo-400" />
-                    <span>Verified Skills & Technology Matrix</span>
+                    <span>Source-derived Skills & Technology Signals</span>
                   </div>
                   
                   {/* Skill Search Input */}
@@ -803,7 +737,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               </div>
               <h3 className="text-base font-bold text-white">Candidate Footprint Not Yet Synthesized</h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Click &quot;Ingest &amp; Synthesize Profile Dossier&quot; on the left or choose one of our 1-click candidate presets above to parse and correlate your full engineering footprint.
+                Add your own supported source URLs or resume/background text, then run analysis. Only successfully retrieved source content contributes to structured evidence.
               </p>
               <button
                 onClick={onRunAnalysis}

@@ -23,7 +23,7 @@ import {
 import { UserAccount } from '../types';
 import { apiFetch, safeJson } from '../utils/apiClient';
 import { DoodleBookingModal } from './DoodleBookingModal';
-import { RazorpayBadge } from './DoodleAccents';
+
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -78,8 +78,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-    if (newPassword.length < 6) {
-      setFeedback({ type: 'error', message: 'Password must be at least 6 characters.' });
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      setFeedback({ type: 'error', message: 'Password must be between 12 and 128 characters.' });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -126,7 +126,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       downloadAnchor.click();
       downloadAnchor.remove();
 
-      setFeedback({ type: 'success', message: 'GDPR / CCPA data archive downloaded successfully!' });
+      setFeedback({ type: 'success', message: 'Account data export downloaded.' });
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Failed to export data' });
     } finally {
@@ -135,7 +135,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   };
 
   const handleDeleteAccount = async () => {
-    if (!window.confirm('Are you sure you want to permanently delete your account and wipe all stored candidate data and job applications? This action cannot be undone.')) {
+    if (!window.confirm('Are you sure you want to delete your account and associated profile and application records? This action may be irreversible.')) {
       return;
     }
 
@@ -143,7 +143,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     try {
       const res = await apiFetch('/api/auth/account', { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to delete account');
-      alert('Account and all associated records have been permanently purged.');
+      alert('Account deletion workflow completed.');
       onLogout();
       onClose();
     } catch (err: any) {
@@ -328,7 +328,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-300 font-semibold">Verification Status</span>
                 <span className={currentUser.isVerified ? 'text-emerald-400 font-semibold' : 'text-amber-400'}>
-                  {currentUser.isVerified ? 'Verified & Secure' : 'Pending Verification'}
+                  {currentUser.isVerified ? 'Email verified' : 'Email not verified'}
                 </span>
               </div>
             </div>
@@ -342,10 +342,12 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   <Key className="h-4 w-4 text-slate-500 absolute left-3.5 top-3" />
                   <input
                     type="password"
+                    minLength={12}
+                    maxLength={128}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="w-full pl-10 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:border-indigo-500 focus:outline-none"
-                    placeholder="Min 6 characters"
+                    placeholder="12–128 characters"
                   />
                 </div>
               </div>
@@ -379,7 +381,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
           </form>
         )}
 
-        {/* Tab 3: Data Privacy & GDPR */}
+        {/* Tab 3: Account Data Controls */}
         {activeTab === 'privacy' && (
           <div className="space-y-4">
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
@@ -388,9 +390,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   <FileJson className="h-5 w-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-200">Download Complete Data Archive (GDPR Compliance)</h4>
+                  <h4 className="text-xs font-bold text-slate-200">Download Available Account Data</h4>
                   <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                    Export your complete candidate dossier, aggregated social & coding metrics, AI-generated application packages, and job tracking records in clean JSON format.
+                    Download the account data currently made available by the application as JSON. This export is not a legal compliance certification and may not include backups or third-party provider records.
                   </p>
                 </div>
               </div>
@@ -411,9 +413,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   <Trash2 className="h-5 w-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-rose-300">Permanent Account & Data Purge</h4>
+                  <h4 className="text-xs font-bold text-rose-300">Delete Account & Associated Data</h4>
                   <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                    Erase all credentials, indexed repositories, LeetCode stats, written application drafts, and saved jobs from the database store.
+                    Delete your account and the profile, application, and job records covered by the account deletion workflow. Retention in backups or external providers is not represented by this control.
                   </p>
                 </div>
               </div>
@@ -474,7 +476,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800">
                   <div className="text-[10px] text-slate-400">Applications Limit</div>
                   <div className="font-bold text-slate-200 mt-0.5">
-                    {currentUser?.tier === 'free' ? '3 Total' : 'Unlimited'}
+                    {currentUser?.tier === 'free' ? '3 Total' : 'Plan-defined'}
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800">
@@ -482,9 +484,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   <div className="font-bold text-emerald-400 mt-0.5">Enabled</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800 col-span-2 sm:col-span-1">
-                  <div className="text-[10px] text-slate-400">Autonomous Worker</div>
+                  <div className="text-[10px] text-slate-400">Processing Model</div>
                   <div className="font-bold text-indigo-400 mt-0.5">
-                    {currentUser?.tier === 'free' ? 'Standard' : 'Parallel Multi-Thread'}
+                    Request-bound
                   </div>
                 </div>
               </div>
@@ -499,7 +501,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
                 >
                   <Crown className="h-3.5 w-3.5 text-amber-300" />
-                  <span>{currentUser?.tier === 'free' ? 'Upgrade to Pro / Executive' : 'Change Plan / Razorpay Checkout'}</span>
+                  <span>{currentUser?.tier === 'free' ? 'View Pro / Executive Plans' : 'View Plan Details (Checkout Disabled)'}</span>
                 </button>
 
                 <button
@@ -508,7 +510,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
                 >
                   <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                  <span>Doodle 1:1 Booking</span>
+                  <span>External Scheduling Options</span>
                 </button>
               </div>
             </div>
@@ -516,9 +518,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-4 text-xs text-slate-400 leading-relaxed">
               <div>
                 <p className="font-medium text-slate-300 mb-0.5">Commercial Billing & Security</p>
-                <span>Subscriptions are billed securely with Razorpay (UPI, Netbanking & Cards) with self-serve plan management and cancellation anytime.</span>
+                <span>Paid checkout is currently disabled. Plan information is displayed for preview only; this panel cannot initiate a customer charge or subscription change.</span>
               </div>
-              <RazorpayBadge className="shrink-0" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1">Checkout disabled</span>
             </div>
           </div>
         )}

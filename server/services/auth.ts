@@ -3,7 +3,7 @@ import crypto from 'crypto';
 function getSecretKey(): string {
   const secret = process.env.JWT_SECRET || process.env.SECRET_KEY;
   if (!secret) {
-    if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
+    if (process.env.NODE_ENV === 'production' || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
       throw new Error('FATAL SECURITY ERROR: JWT_SECRET (or SECRET_KEY) environment variable must be defined in production environment.');
     }
     console.warn('[SECURITY WARNING] Neither JWT_SECRET nor SECRET_KEY is defined. Falling back to local development signing key.');
@@ -17,29 +17,58 @@ export interface PasswordRecord {
   salt: string;
 }
 
-/**
- * PBKDF2 salted password hashing (100,000 iterations, SHA-512)
- */
-export function hashPassword(password: string, salt?: string): PasswordRecord {
-  const actualSalt = salt || crypto.randomBytes(16).toString('hex');
-  const hash = crypto.pbkdf2Sync(password, actualSalt, 100000, 64, 'sha512').toString('hex');
-  return { hash, salt: actualSalt };
+const CURRENT_PBKDF2_ITERATIONS = 210000;
+const LEGACY_PBKDF2_ITERATIONS = 100000;
+const PASSWORD_SALT_PREFIX = 'pbkdf2-sha512';
+
+function parsePasswordSalt(encodedSalt: string): { iterations: number; salt: string } | null {
+  const match = /^pbkdf2-sha512\$(\d+)\$([a-f0-9]{16,128})$/i.exec(encodedSalt);
+  if (!match) return null;
+  const iterations = Number(match[1]);
+  if (!Number.isSafeInteger(iterations) || iterations < LEGACY_PBKDF2_ITERATIONS || iterations > 1000000) {
+    return null;
+  }
+  return { iterations, salt: match[2] };
 }
 
 /**
- * Timing-safe password verification (100,000 iterations, SHA-512)
+ * Versioned PBKDF2-HMAC-SHA512 password hashing.
+ * New hashes use 210,000 iterations. Legacy unversioned 100,000-iteration
+ * hashes remain verifiable and are upgraded after successful authentication.
+ */
+export function hashPassword(password: string, salt?: string): PasswordRecord {
+  const parsed = salt ? parsePasswordSalt(salt) : null;
+  const actualSalt = parsed?.salt || (salt && !salt.startsWith(PASSWORD_SALT_PREFIX + '$')
+    ? salt
+    : crypto.randomBytes(16).toString('hex'));
+  const encodedSalt = `${PASSWORD_SALT_PREFIX}$${CURRENT_PBKDF2_ITERATIONS}$${actualSalt}`;
+  const hash = crypto.pbkdf2Sync(password, actualSalt, CURRENT_PBKDF2_ITERATIONS, 64, 'sha512').toString('hex');
+  return { hash, salt: encodedSalt };
+}
+
+/**
+ * Timing-safe password verification with legacy hash compatibility.
  */
 export function verifyPassword(password: string, savedHash?: string, salt?: string): boolean {
   if (!password || !savedHash || !salt) return false;
   try {
-    const newHash = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('hex');
-    const a = Buffer.from(newHash, 'hex');
+    const parsed = parsePasswordSalt(salt);
+    const iterations = parsed?.iterations ?? LEGACY_PBKDF2_ITERATIONS;
+    const actualSalt = parsed?.salt ?? salt;
+    const computedHash = crypto.pbkdf2Sync(password, actualSalt, iterations, 64, 'sha512').toString('hex');
+    const a = Buffer.from(computedHash, 'hex');
     const b = Buffer.from(savedHash, 'hex');
     if (a.length !== b.length) return false;
     return crypto.timingSafeEqual(a, b);
-  } catch (err) {
+  } catch {
     return false;
   }
+}
+
+export function needsPasswordRehash(salt?: string): boolean {
+  if (!salt) return true;
+  const parsed = parsePasswordSalt(salt);
+  return !parsed || parsed.iterations < CURRENT_PBKDF2_ITERATIONS;
 }
 
 /**

@@ -62,6 +62,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   const [isResumeModalOpen, setIsResumeModalOpen] = useState(false);
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
+  const [candidateReviewConfirmed, setCandidateReviewConfirmed] = useState(false);
 
   // Draft state
   const [coverLetterDraft, setCoverLetterDraft] = useState(currentJob?.applicationPackage.coverLetter || '');
@@ -73,6 +74,7 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   // Sync draft when currentJob changes
   React.useEffect(() => {
     if (currentJob) {
+      setCandidateReviewConfirmed(false);
       setCoverLetterDraft(currentJob.applicationPackage.coverLetter || '');
       setElevatorPitchDraft(currentJob.applicationPackage.elevatorPitch || '');
       setTailoredBioDraft(currentJob.applicationPackage.tailoredBio || '');
@@ -80,6 +82,18 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
       setPlatformDrafts(currentJob.applicationPackage.platformSpecific || {});
     }
   }, [currentJob?.id]);
+
+  React.useEffect(() => {
+    if (!currentJob) return;
+    const savedPackage = currentJob.applicationPackage;
+    const hasUnsavedChanges =
+      coverLetterDraft !== (savedPackage.coverLetter || '') ||
+      elevatorPitchDraft !== (savedPackage.elevatorPitch || '') ||
+      tailoredBioDraft !== (savedPackage.tailoredBio || '') ||
+      JSON.stringify(screeningDrafts) !== JSON.stringify(savedPackage.screeningQuestions || []) ||
+      JSON.stringify(platformDrafts) !== JSON.stringify(savedPackage.platformSpecific || {});
+    if (hasUnsavedChanges) setCandidateReviewConfirmed(false);
+  }, [currentJob?.id, currentJob?.applicationPackage, coverLetterDraft, elevatorPitchDraft, tailoredBioDraft, screeningDrafts, platformDrafts]);
 
   if (!currentJob) {
     return (
@@ -102,6 +116,14 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   }
 
   const pkg = currentJob.applicationPackage;
+  const hasUnsavedDraftChanges =
+    coverLetterDraft !== (pkg.coverLetter || '') ||
+    elevatorPitchDraft !== (pkg.elevatorPitch || '') ||
+    tailoredBioDraft !== (pkg.tailoredBio || '') ||
+    JSON.stringify(screeningDrafts) !== JSON.stringify(pkg.screeningQuestions || []) ||
+    JSON.stringify(platformDrafts) !== JSON.stringify(pkg.platformSpecific || {});
+  const reviewPreviouslyConfirmed = pkg.candidateReviewRequired === false && Boolean(pkg.reviewConfirmedAt);
+  const requiresCandidateReview = !reviewPreviouslyConfirmed || hasUnsavedDraftChanges;
 
   const handleCopy = (text: string, sectionKey: string) => {
     navigator.clipboard.writeText(text);
@@ -112,6 +134,12 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
   const handleSaveDrafts = async () => {
     setSaveStatus('saving');
     try {
+      const hasUnsavedChanges =
+        coverLetterDraft !== (pkg.coverLetter || '') ||
+        elevatorPitchDraft !== (pkg.elevatorPitch || '') ||
+        tailoredBioDraft !== (pkg.tailoredBio || '') ||
+        JSON.stringify(screeningDrafts) !== JSON.stringify(pkg.screeningQuestions || []) ||
+        JSON.stringify(platformDrafts) !== JSON.stringify(pkg.platformSpecific || {});
       const updatedPackage: ApplicationPackage = {
         ...pkg,
         coverLetter: coverLetterDraft,
@@ -119,6 +147,8 @@ export const ApplicationReviewer: React.FC<ApplicationReviewerProps> = ({
         tailoredBio: tailoredBioDraft,
         screeningQuestions: screeningDrafts,
         platformSpecific: platformDrafts,
+        candidateReviewRequired: requiresCandidateReview && !candidateReviewConfirmed,
+        reviewConfirmedAt: candidateReviewConfirmed ? new Date().toISOString() : hasUnsavedChanges ? undefined : pkg.reviewConfirmedAt,
       };
 
       const updatedJob: JobApplication = {
@@ -180,7 +210,10 @@ Target Role: ${currentJob.jobTitle}
 Company: ${currentJob.companyName}
 Target Board: ${currentJob.targetPlatform.toUpperCase()}
 Generated: ${new Date(currentJob.createdAt).toLocaleDateString()}
-ATS Match Score: ${pkg.atsReport?.atsMatchScore || 90}%
+ATS Match Score: Not scored (no validated benchmark)
+Candidate Review: ${requiresCandidateReview ? 'REQUIRED BEFORE SUBMISSION' : 'CONFIRMED'}
+Draft Warnings:
+- ${(pkg.draftWarnings || ['Confirm every factual claim and replace all required-input placeholders before sending.']).join('\n- ')}
 
 -----------------------------------------------------
 1. ELEVATOR PITCH & TAILORED BIO
@@ -247,7 +280,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
               {currentJob.jobTitle} <span className="text-slate-400 font-normal">at</span> {currentJob.companyName}
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • Ready for recruiter review & submission
+              Dossier compiled on {new Date(currentJob.createdAt).toLocaleDateString()} • {requiresCandidateReview ? 'Candidate verification required before submission' : 'Candidate review confirmed'}
             </p>
           </div>
 
@@ -310,8 +343,27 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
 
             {currentJob.status !== 'applied' && (
               <button
-                onClick={() => onMarkAsApplied(currentJob.id)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
+                disabled={Boolean(requiresCandidateReview && !candidateReviewConfirmed)}
+                onClick={async () => {
+                  if (requiresCandidateReview) {
+                    await onUpdateJob({
+                      ...currentJob,
+                      applicationPackage: {
+                        ...pkg,
+                        coverLetter: coverLetterDraft,
+                        elevatorPitch: elevatorPitchDraft,
+                        tailoredBio: tailoredBioDraft,
+                        screeningQuestions: screeningDrafts,
+                        platformSpecific: platformDrafts,
+                        candidateReviewRequired: false,
+                        reviewConfirmedAt: new Date().toISOString(),
+                      },
+                      updatedAt: new Date().toISOString(),
+                    });
+                  }
+                  await onMarkAsApplied(currentJob.id);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Mark as Applied</span>
@@ -319,6 +371,34 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
             )}
           </div>
         </div>
+
+        {requiresCandidateReview && (
+          <div className="mt-5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4" role="alert">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-bold text-amber-200">Candidate review required before submission</p>
+                  <p className="text-xs text-amber-100/80 mt-1">
+                    Generated text may contain unsupported or incomplete claims. Confirm every factual statement and replace or remove every required-input placeholder.
+                  </p>
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-xs text-amber-100/80">
+                  {(pkg.draftWarnings || []).map((warning, index) => <li key={index}>{warning}</li>)}
+                </ul>
+                <label className="flex items-start gap-2 text-xs font-semibold text-amber-100 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={candidateReviewConfirmed}
+                    onChange={(event) => setCandidateReviewConfirmed(event.target.checked)}
+                    className="mt-0.5 accent-amber-400"
+                  />
+                  I have reviewed this draft and confirmed or corrected every factual claim before submission.
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Tab Selection */}
         <div className="flex flex-wrap gap-2 pt-4">
@@ -399,7 +479,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>ATS Compliance Report ({pkg.atsReport?.atsMatchScore || 90}%)</span>
+            <span>ATS Report (Not scored)</span>
           </button>
         </div>
       </div>
@@ -715,7 +795,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-400">ATS Match Score:</span>
                   <span className="text-sm font-extrabold text-emerald-400 font-mono">
-                    {pkg.atsReport?.atsMatchScore || 92} / 100
+                    Not scored
                   </span>
                 </div>
               </div>
@@ -765,7 +845,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                     <span>Single-Column ATS Tailored Resume (Harvard / Jake's Template)</span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Engineered for 100% parse rates through Workday, Taleo, Greenhouse, and Lever ATS systems.
+                    Uses a single-column layout intended to improve machine readability. Parsing behavior varies by employer and ATS configuration; no universal compatibility guarantee is made.
                   </p>
                 </div>
 
@@ -785,7 +865,7 @@ Key Recommendations: ${(pkg.atsReport?.recommendations || []).join('\n- ')}
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
                   <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Target Keywords</div>
                   <div className="text-xs font-semibold text-blue-300 mt-1">
-                    {pkg.latexResume?.atsKeywordsTargeted?.length || 5} Keywords Embedded
+                    {pkg.latexResume?.atsKeywordsTargeted?.length ?? 0} Source-backed keywords
                   </div>
                 </div>
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">

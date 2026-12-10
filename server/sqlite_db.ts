@@ -26,6 +26,7 @@ import {
 import { 
   hashPassword, 
   verifyPassword, 
+  needsPasswordRehash, 
   generateSignedToken, 
   verifySignedToken,
   generateSecureVerificationCode,
@@ -257,34 +258,34 @@ async function initSchema() {
   dbInstance.run('PRAGMA foreign_keys = ON;');
   runSqliteMigrations(dbInstance);
 
-  // Optional open-source demo seed for local preview environments (strictly no backdoor tokens)
-  const stmt = dbInstance.prepare('SELECT * FROM users WHERE email = ?;', ['alex.chen@example.org']);
+  // Optional local-only demo seed. Disabled unless explicitly enabled in development.
+  const stmt = dbInstance.prepare('SELECT * FROM users WHERE email = ?;', ['demo@example.org']);
   const hasDemo = stmt.step();
   stmt.free();
 
-  if (!hasDemo && process.env.NODE_ENV !== 'production') {
+  if (!hasDemo && process.env.NODE_ENV === 'development' && process.env.ENABLE_DEMO_SEED === 'true') {
     const demoPass = hashPassword('demo-secure-pass-2026');
     const now = new Date().toISOString();
     const savedUrls = JSON.stringify({
-      linkedin: 'https://linkedin.com/in/alexchen-dev',
-      github: 'https://github.com/alexchen-dev',
-      leetcode: 'https://leetcode.com/u/alexchen_dsa',
-      substack: 'https://systems-scale.substack.com',
-      twitter: 'https://x.com/alexchen_dev',
-      portfolio: 'https://alexchen.dev',
-      resumeText: 'Staff Full-Stack & Systems Engineer with experience in scalable distributed web applications, event queues, and AI architectures.',
+      linkedin: '',
+      github: '',
+      leetcode: '',
+      substack: '',
+      twitter: '',
+      portfolio: '',
+      resumeText: '',
     });
     dbInstance.run(
       `INSERT OR REPLACE INTO users (id, name, email, is_verified, title, location, avatar_url, verification_code, password_hash, password_salt, saved_urls, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
-        'usr-demo-alex',
-        'Alex Chen',
-        'alex.chen@example.org',
+        'usr-demo-local',
+        'Demo User',
+        'demo@example.org',
         1,
-        'Staff Full-Stack & Systems Engineer',
-        'San Francisco, CA',
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+        'Local development demo',
+        'Local development only',
+        '',
         null,
         demoPass.hash,
         demoPass.salt,
@@ -870,6 +871,9 @@ export class SQLiteDatabase {
   }
 
   async verifyUserCredentials(email: string, password?: string): Promise<{ success: boolean; user?: UserAccount; token?: string; error?: string }> {
+    if (typeof password !== 'string' || password.length === 0 || password.length > 128) {
+      return { success: false, error: 'Invalid email or password' };
+    }
     const user = await this.getUserByEmail(email);
     if (!user) {
       return { success: false, error: 'User not found with this email' };
@@ -886,6 +890,18 @@ export class SQLiteDatabase {
     }
     if (!user.isVerified) {
       return { success: false, error: 'Please verify your email before signing in.' };
+    }
+
+    if (needsPasswordRehash(user.passwordSalt)) {
+      const upgradedPassword = hashPassword(password);
+      user.passwordHash = upgradedPassword.hash;
+      user.passwordSalt = upgradedPassword.salt;
+      try {
+        await this.insertUserRecord(user);
+      } catch (rehashError) {
+        // Authentication remains available; the next successful login retries the upgrade.
+        console.error('Password hash upgrade could not be persisted:', rehashError);
+      }
     }
 
     const { token } = generateSignedToken(user.id, user.tokenVersion || 1);
@@ -924,7 +940,7 @@ export class SQLiteDatabase {
       return { user: this.sanitizeUser(existing), token, code };
     }
 
-    const id = `usr-${Date.now()}`;
+    const id = `usr-${randomUUID()}`;
     const passwordRecord = password ? hashPassword(password) : undefined;
     const newUser: StoredUser = {
       id,
@@ -938,11 +954,13 @@ export class SQLiteDatabase {
       passwordHash: passwordRecord?.hash,
       passwordSalt: passwordRecord?.salt,
       savedUrls: {
-        linkedin: `https://linkedin.com/in/${name.toLowerCase().replace(/\s+/g, '-')}`,
-        github: `https://github.com/${name.toLowerCase().replace(/\s+/g, '')}`,
-        leetcode: `https://leetcode.com/u/${name.toLowerCase().replace(/\s+/g, '_')}`,
-        substack: `https://${name.toLowerCase().replace(/\s+/g, '')}.substack.com`,
-        twitter: `https://x.com/${name.toLowerCase().replace(/\s+/g, '_')}`,
+        linkedin: '',
+        github: '',
+        leetcode: '',
+        substack: '',
+        twitter: '',
+        portfolio: '',
+        resumeText: '',
       },
     };
 
@@ -1019,28 +1037,42 @@ export class SQLiteDatabase {
 
   async saveJob(job: JobApplication): Promise<void> {
     const now = new Date().toISOString();
+    const existing = await this.getJobForUser(job.id, job.userId);
+    const values = [
+      job.jobTitle,
+      job.companyName,
+      job.targetPlatform,
+      job.status,
+      JSON.stringify(job),
+      job.createdAt || now,
+      job.updatedAt || now,
+    ];
+
+    if (existing) {
+      const result = await runSql(
+        `UPDATE job_applications
+         SET job_title = ?, company_name = ?, target_platform = ?, status = ?, data_json = ?, created_at = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?;`,
+        [...values, job.id, job.userId]
+      );
+      if (result.changes === 0) throw new Error('Job update was not applied for the owning account.');
+      return;
+    }
+
+    // Plain INSERT is intentional: an ID collision must never replace another user's record.
     await runSql(
-      `INSERT OR REPLACE INTO job_applications (id, user_id, job_title, company_name, target_platform, status, data_json, created_at, updated_at)
+      `INSERT INTO job_applications (id, user_id, job_title, company_name, target_platform, status, data_json, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-      [
-        job.id,
-        job.userId,
-        job.jobTitle,
-        job.companyName,
-        job.targetPlatform,
-        job.status,
-        JSON.stringify(job),
-        job.createdAt || now,
-        job.updatedAt || now,
-      ]
+      [job.id, job.userId, ...values]
     );
   }
 
-  async getJob(jobId: string): Promise<JobApplication | undefined> {
-    const row = await getSql<any>('SELECT * FROM job_applications WHERE id = ?;', [jobId]);
+  async getJobForUser(jobId: string, userId: string): Promise<JobApplication | undefined> {
+    const row = await getSql<any>('SELECT * FROM job_applications WHERE id = ? AND user_id = ?;', [jobId, userId]);
     if (!row) return undefined;
     try {
-      return JSON.parse(row.data_json);
+      const job = JSON.parse(row.data_json) as JobApplication;
+      return job.userId === userId ? job : undefined;
     } catch {
       return undefined;
     }
@@ -1051,15 +1083,33 @@ export class SQLiteDatabase {
       'SELECT * FROM job_applications WHERE user_id = ? ORDER BY created_at DESC;',
       [userId]
     );
-    return rows.map((r) => JSON.parse(r.data_json));
+    return rows
+      .map((row) => {
+        try { return JSON.parse(row.data_json) as JobApplication; } catch { return null; }
+      })
+      .filter((job): job is JobApplication => Boolean(job && job.userId === userId));
   }
 
-  async deleteJob(jobId: string): Promise<boolean> {
-    const res = await runSql('DELETE FROM job_applications WHERE id = ?;', [jobId]);
+  async deleteJob(jobId: string, userId: string): Promise<boolean> {
+    const res = await runSql('DELETE FROM job_applications WHERE id = ? AND user_id = ?;', [jobId, userId]);
     return res.changes > 0;
   }
 
+  private async getTaskById(taskId: string): Promise<AgentTask | undefined> {
+    const row = await getSql<any>('SELECT * FROM agent_tasks WHERE task_id = ?;', [taskId]);
+    if (!row) return undefined;
+    try {
+      return JSON.parse(row.data_json) as AgentTask;
+    } catch {
+      return undefined;
+    }
+  }
+
   async saveTask(task: AgentTask): Promise<void> {
+    const existing = await this.getTaskById(task.taskId);
+    if (existing && existing.userId !== task.userId) {
+      throw new Error('Task ID is already owned by another account.');
+    }
     await runSql(
       `INSERT OR REPLACE INTO agent_tasks (task_id, type, status, data_json, created_at, completed_at)
        VALUES (?, ?, ?, ?, ?, ?);`,
@@ -1074,20 +1124,27 @@ export class SQLiteDatabase {
     );
   }
 
-  async getTask(taskId: string): Promise<AgentTask | undefined> {
-    const row = await getSql<any>('SELECT * FROM agent_tasks WHERE task_id = ?;', [taskId]);
-    if (!row) return undefined;
-    try {
-      return JSON.parse(row.data_json);
-    } catch {
-      return undefined;
-    }
+  async getTaskForUser(taskId: string, userId: string): Promise<AgentTask | undefined> {
+    const task = await this.getTaskById(taskId);
+    return task?.userId === userId ? task : undefined;
   }
 
-  async getAllTasks(userId?: string): Promise<AgentTask[]> {
+  async getAllTasks(userId: string): Promise<AgentTask[]> {
     const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
-    const tasks = rows.map((r) => JSON.parse(r.data_json) as AgentTask);
-    return userId ? tasks.filter((task) => task.userId === userId) : tasks;
+    return rows
+      .map((row) => {
+        try { return JSON.parse(row.data_json) as AgentTask; } catch { return null; }
+      })
+      .filter((task): task is AgentTask => Boolean(task && task.userId === userId));
+  }
+
+  async getAllTasksForMetrics(): Promise<AgentTask[]> {
+    const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
+    return rows
+      .map((row) => {
+        try { return JSON.parse(row.data_json) as AgentTask; } catch { return null; }
+      })
+      .filter((task): task is AgentTask => Boolean(task));
   }
 
   async deleteTasksForUser(userId: string): Promise<void> {
@@ -1257,8 +1314,8 @@ export class SQLiteDatabase {
     return true;
   }
 
-  async updateJob(jobId: string, updates: Partial<JobApplication>): Promise<JobApplication | undefined> {
-    const job = await this.getJob(jobId);
+  async updateJob(jobId: string, updates: Partial<JobApplication>, userId: string): Promise<JobApplication | undefined> {
+    const job = await this.getJobForUser(jobId, userId);
     if (!job) return undefined;
     const updated: JobApplication = {
       ...job,
@@ -1272,11 +1329,11 @@ export class SQLiteDatabase {
     return updated;
   }
 
-  async updateJobStatus(jobId: string, status: JobApplication['status'], notes?: string): Promise<JobApplication | undefined> {
-    const job = await this.getJob(jobId);
+  async updateJobStatus(jobId: string, status: JobApplication['status'], notes: string | undefined, userId: string): Promise<JobApplication | undefined> {
+    const job = await this.getJobForUser(jobId, userId);
     if (!job) return undefined;
-    job.status = status as any;
-    if (notes) job.notes = notes;
+    job.status = status;
+    if (notes !== undefined) job.notes = notes;
     job.updatedAt = new Date().toISOString();
     await this.saveJob(job);
     return job;
@@ -1291,7 +1348,8 @@ export class SQLiteDatabase {
 
     return {
       exportedAt: new Date().toISOString(),
-      compliance: 'GDPR / CCPA Candidate Data Export',
+      exportType: 'account-data-export',
+      disclaimer: 'Application-provided account data only; this export is not a legal compliance certification and may not include backups or third-party provider records.',
       user: user ? this.sanitizeUser(user) : null,
       savedPlatformUrls: user?.savedUrls || null,
       aggregatedCandidateProfile: analysis || null,

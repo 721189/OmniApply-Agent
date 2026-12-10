@@ -11,11 +11,19 @@ export function generateFollowUpSequence(
 ): FollowUpSequence {
   const candidateName = candidate.fullName || 'Candidate';
   const starRepo = candidate.githubMetrics?.featuredRepos?.[0]?.repoName || candidate.portfolioDetails?.projects?.[0]?.name || '';
-  const starTech = candidate.githubMetrics?.topLanguages?.[0] || candidate.skillsMatrix?.[0]?.skills?.[0] || 'TypeScript';
-
-  const repoMention = starRepo ? ` (including work on ${starRepo})` : '';
+  const observedSkills = [...new Set([
+    ...(candidate.githubMetrics?.topLanguages || []),
+    ...(candidate.skillsMatrix || []).flatMap((category) => category.skills || []),
+  ])];
+  const starTech = observedSkills[0] || '';
+  const evidenceSummary = starTech
+    ? `Retrieved profile signals include ${starTech}.`
+    : '[CANDIDATE INPUT REQUIRED: add one relevant skill or project supported by your experience]';
+  const projectMention = starRepo
+    ? `A public project listed in my profile is ${starRepo}. Please review it in context rather than assuming professional experience from the listing alone.`
+    : '[CANDIDATE INPUT REQUIRED: add a relevant project or remove this sentence]';
   const projectLink = candidate.githubMetrics?.username
-    ? `\nPortfolio / GitHub: https://github.com/${candidate.githubMetrics.username}`
+    ? `\nGitHub: https://github.com/${candidate.githubMetrics.username}`
     : candidate.portfolioDetails?.url
     ? `\nPortfolio: ${candidate.portfolioDetails.url}`
     : '';
@@ -25,75 +33,73 @@ export function generateFollowUpSequence(
       stage: 'day0_intro',
       dayOffset: 0,
       label: 'Day 0: Initial Application / Outreach Note',
-      recommendedWait: 'Send immediately upon submitting application',
+      recommendedWait: 'Use after you have actually submitted the application',
       subject: `Application for ${jobTitle} -- ${candidateName}`,
       body: `Hi Team at ${companyName},
 
-I recently submitted my application for the ${jobTitle} opening. With my background in ${starTech}${repoMention}, I've been following ${companyName}'s work and would love the opportunity to contribute to your engineering team.
+I am following up on my application for the ${jobTitle} opening. ${evidenceSummary}
 
-I’ve summarized my background and key projects here for quick reference. Looking forward to hearing your thoughts!
+${projectMention}
+
+I would welcome the opportunity to provide more detail about my background and discuss the role.
 
 Best regards,
 ${candidateName}${projectLink}`,
-      callToAction: 'Confirm application receipt and schedule initial screening call.',
-      valueAddHook: `Direct reference to ${starTech} background and alignment with role requirements.`,
+      callToAction: 'Use only after applying; confirm application status and request a screening conversation if appropriate.',
+      valueAddHook: 'Add one candidate-confirmed example relevant to the job description before sending.',
     },
     {
       stage: 'day4_polite_touchpoint',
       dayOffset: 4,
-      label: 'Day 4: Polite Touchpoint & Value Reiteration',
-      recommendedWait: 'Wait 4 business days after initial outreach',
+      label: 'Day 4: Polite Touchpoint',
+      recommendedWait: 'Wait four business days after the initial application or outreach',
       subject: `Following up: ${jobTitle} application -- ${candidateName}`,
       body: `Hi Team,
 
-I wanted to quickly follow up on the ${jobTitle} application I submitted earlier this week. 
+I wanted to follow up on my application for the ${jobTitle} position at ${companyName}. ${evidenceSummary}
 
-I understand you likely receive a high volume of candidates, but I wanted to reiterate my strong enthusiasm for ${companyName}. Since applying, I've been exploring your recent engineering updates and noticed some exciting parallels with problems I solve when engineering ${starTech} architectures.
+${'[CANDIDATE INPUT REQUIRED: add a specific, researched reason for your interest in this company, or remove this paragraph]'}
 
-If you have 10-15 minutes in the coming days, I'd love to introduce myself and discuss how my skill set can support your upcoming milestones.
+Thank you for your time and consideration.
 
-Warmly,
+Best regards,
 ${candidateName}`,
-      callToAction: 'Request a brief 10-15 minute introductory phone chat.',
-      valueAddHook: 'Highlights active interest in recent company engineering updates.',
+      callToAction: 'Send only if the application is still active and the timing is appropriate.',
+      valueAddHook: 'Include a specific company detail only after personally verifying it.',
     },
     {
       stage: 'day8_value_add',
       dayOffset: 8,
-      label: 'Day 8: High-Value Technical Insight / Mini-Demo',
-      recommendedWait: 'Wait 8 business days (approx. 1.5 weeks after initial apply)',
-      subject: `Quick insight for ${companyName}'s engineering team (${jobTitle})`,
+      label: 'Day 8: Optional Evidence Follow-up',
+      recommendedWait: 'Wait eight business days; send only if you have a relevant artifact to share',
+      subject: `Optional follow-up for ${companyName}: ${jobTitle}`,
       body: `Hi ${companyName} Recruiting Team,
 
-Hope you're having a productive week. 
+I wanted to share an additional item that may be relevant to the ${jobTitle} role.
 
-While thinking about the ${jobTitle} position, I put together a quick technical architectural outline demonstrating how to optimize service throughput and maintain reliable execution with modern ${starTech} patterns.
+${'[CANDIDATE INPUT REQUIRED: add a link to a real technical artifact you created and explain your personal contribution. Do not send this message without an actual artifact.]'}
 
-Regardless of where you are in the hiring process, I hope this provides some value to your team. Happy to chat if you’d like to walk through the implementation!
-
-Best,
+Best regards,
 ${candidateName}`,
-      callToAction: 'Share a mini technical artifact / demo demonstrating immediate domain competency.',
-      valueAddHook: 'Delivers unprompted technical value and tangible code proof.',
+      callToAction: 'Do not send unless a real, relevant artifact is available and candidate-owned.',
+      valueAddHook: 'Share only a genuine artifact with clear ownership and context.',
     },
     {
       stage: 'day14_soft_breakup',
       dayOffset: 14,
-      label: 'Day 14: Graceful Closing & Future Touchpoint',
-      recommendedWait: 'Wait 14 business days (2 full weeks)',
+      label: 'Day 14: Closing the Loop',
+      recommendedWait: 'Wait fourteen days after the initial application, unless the employer gave another timeline',
       subject: `Closing the loop: ${jobTitle} at ${companyName}`,
       body: `Hi Team,
 
-I know how busy the engineering and recruiting calendars get, so I assume now might not be the optimal time to move forward for the ${jobTitle} position.
+I wanted to close the loop on my application for the ${jobTitle} position. If the role is no longer active or my application is not moving forward, I understand.
 
-I’ll plan on closing the loop on my end, but I remain a huge supporter of ${companyName} and would love to stay connected for future opportunities down the road.
-
-Wishing you and the team continued success!
+Thank you for considering my application. I would be glad to reconnect if a suitable opportunity arises.
 
 Best regards,
 ${candidateName}`,
-      callToAction: 'Establish a lasting professional network connection with zero pressure.',
-      valueAddHook: 'Professional, low-friction closing that leaves a memorable positive impression.',
+      callToAction: 'Use as a polite closing note only if no response has arrived and no later timeline was provided.',
+      valueAddHook: 'Keep the closing factual, respectful, and low pressure.',
     },
   ];
 

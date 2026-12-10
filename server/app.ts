@@ -17,7 +17,9 @@ export async function createApp() {
   // Do not accept traffic until the configured durable database has migrated successfully.
   await db.initialize();
   const app = express();
-  const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+  const isProductionEnvironment = () => process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+  app.disable('x-powered-by');
+  if (isProductionEnvironment()) app.set('trust proxy', 1);
   const matchesConfiguredSecret = (provided: string | undefined, expected: string | undefined) => {
     if (!provided || !expected) return false;
     const suppliedBuffer = Buffer.from(provided);
@@ -64,27 +66,43 @@ export async function createApp() {
   // --- Security Headers Middleware ---
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '0');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    if (isProductionEnvironment()) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      // Report-only until external resource requirements are confirmed in browser QA.
+      res.setHeader(
+        'Content-Security-Policy-Report-Only',
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.razorpay.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; worker-src 'self' blob:; upgrade-insecure-requests"
+      );
+    }
     next();
   });
 
-  // --- Tiered & Atomic Rate Limiter (Upstash Redis Atomic Pipeline + Memory Map Fallback) ---
+  // --- Tiered Rate Limiter (shared Redis in production; memory only in development) ---
   const localRateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
   app.use('/api/', async (req: Request, res: Response, next) => {
-    // In automated test environments, bypass rate limiter to prevent synthetic test throttling
-    if (process.env.NODE_ENV === 'test') {
-      return next();
-    }
+    // Health checks must remain available so the platform can detect dependency failures.
+    if (req.path === '/health') return next();
 
-    // Determine tier limit based on route sensitivity
-    let limit = 100; // General default: 100 req/min
+    // In automated test environments, bypass rate limiter to prevent synthetic test throttling.
+    if (process.env.NODE_ENV === 'test') return next();
+
+    let limit = 100;
     if (req.path.startsWith('/auth/')) {
-      limit = 15; // Auth endpoints: 15 req/min (anti-bruteforce)
-    } else if (req.path.startsWith('/analyze-profiles') || req.path.startsWith('/generate-application') || req.path.startsWith('/chat/message')) {
-      limit = 20; // Heavy AI endpoints: 20 req/min (abuse & resource protection)
+      limit = 15;
+    } else if (
+      req.path.startsWith('/analyze-profiles') ||
+      req.path.startsWith('/generate-application') ||
+      req.path.startsWith('/chat/message')
+    ) {
+      limit = 20;
     }
 
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
@@ -93,9 +111,16 @@ export async function createApp() {
     const windowBucket = Math.floor(now / (windowSeconds * 1000));
     const rateLimitKey = `ratelimit:${ip}:${req.path.split('/')[1] || 'api'}:${windowBucket}`;
 
-    // 1. Upstash Redis Atomic Server-Side Lua Script execution (Atomic INCR + EXPIRE)
     const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
     const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const production = isProductionEnvironment();
+
+    if (production && (!upstashUrl || !upstashToken)) {
+      return res.status(503).json({
+        error: 'Shared rate-limiting service is not configured.',
+        code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+      });
+    }
 
     if (upstashUrl && upstashToken) {
       try {
@@ -119,33 +144,54 @@ export async function createApp() {
             rateLimitKey,
             String(windowSeconds * 2),
           ]),
+          signal: AbortSignal.timeout(3000),
         });
 
-        if (evalRes.ok) {
-          const evalData: any = await evalRes.json();
-          // evalData = { result: 1 }
-          const currentCount = Number(evalData?.result || 1);
-          const remaining = Math.max(0, limit - currentCount);
-          const resetTime = (windowBucket + 1) * windowSeconds;
-
-          res.setHeader('X-RateLimit-Limit', limit);
-          res.setHeader('X-RateLimit-Remaining', remaining);
-          res.setHeader('X-RateLimit-Reset', resetTime);
-
-          if (currentCount > limit) {
-            return res.status(429).json({
-              error: 'Too many requests. Please slow down and try again.',
-              retryAfterSeconds: Math.max(1, resetTime - Math.floor(now / 1000)),
-            });
-          }
-          return next();
+        if (!evalRes.ok) {
+          throw new Error(`Rate-limit provider returned HTTP ${evalRes.status}`);
         }
+
+        const evalData: any = await evalRes.json();
+        const currentCount = Number(evalData?.result);
+        if (!Number.isSafeInteger(currentCount) || currentCount < 1) {
+          throw new Error('Rate-limit provider returned an invalid counter value');
+        }
+
+        const remaining = Math.max(0, limit - currentCount);
+        const resetTime = (windowBucket + 1) * windowSeconds;
+        res.setHeader('X-RateLimit-Limit', limit);
+        res.setHeader('X-RateLimit-Remaining', remaining);
+        res.setHeader('X-RateLimit-Reset', resetTime);
+
+        if (currentCount > limit) {
+          const retryAfterSeconds = Math.max(1, resetTime - Math.floor(now / 1000));
+          res.setHeader('Retry-After', retryAfterSeconds);
+          return res.status(429).json({
+            error: 'Too many requests. Please slow down and try again.',
+            retryAfterSeconds,
+          });
+        }
+        return next();
       } catch (redisErr) {
-        // Fall through to memory map on connection issue
+        if (production) {
+          console.error('[Rate Limit Backend Error]:', redisErr);
+          return res.status(503).json({
+            error: 'Shared rate-limiting service is temporarily unavailable.',
+            code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+          });
+        }
+        // Local development may use the in-memory limiter when Redis is unavailable.
       }
     }
 
-    // 2. High-performance In-Memory sliding window rate limiter fallback
+    if (production) {
+      return res.status(503).json({
+        error: 'Shared rate-limiting service is unavailable.',
+        code: 'RATE_LIMIT_BACKEND_UNAVAILABLE',
+      });
+    }
+
+    // In-memory fallback is restricted to non-production single-process development.
     let record = localRateLimitMap.get(rateLimitKey);
     if (!record || now > record.resetAt) {
       record = { count: 1, resetAt: (windowBucket + 1) * windowSeconds * 1000 };
@@ -156,19 +202,20 @@ export async function createApp() {
 
     const remaining = Math.max(0, limit - record.count);
     const resetTime = Math.floor(record.resetAt / 1000);
-
     res.setHeader('X-RateLimit-Limit', limit);
     res.setHeader('X-RateLimit-Remaining', remaining);
     res.setHeader('X-RateLimit-Reset', resetTime);
 
     if (record.count > limit) {
+      const retryAfterSeconds = Math.max(1, resetTime - Math.floor(now / 1000));
+      res.setHeader('Retry-After', retryAfterSeconds);
       return res.status(429).json({
         error: 'Too many requests. Please slow down and try again.',
-        retryAfterSeconds: Math.max(1, resetTime - Math.floor(now / 1000)),
+        retryAfterSeconds,
       });
     }
 
-    next();
+    return next();
   });
 
   // Helper to parse cookies from headers
@@ -180,21 +227,27 @@ export async function createApp() {
       const parts = cookie.split('=');
       const name = parts.shift()?.trim();
       if (name) {
-        list[name] = decodeURIComponent(parts.join('=')).trim();
+        const rawValue = parts.join('=').trim();
+        try {
+          list[name] = decodeURIComponent(rawValue).trim();
+        } catch {
+          // Ignore malformed cookie values rather than allowing URI decoding to abort auth handling.
+          return;
+        }
       }
     });
     return list;
   };
 
   const setSessionCookie = (res: Response, token: string) => {
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     res.setHeader('Set-Cookie', [
       `omniapply_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isProd ? '; Secure' : ''}`
     ]);
   };
 
   const clearSessionCookie = (res: Response) => {
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     res.setHeader('Set-Cookie', [
       `omniapply_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${isProd ? '; Secure' : ''}`
     ]);
@@ -230,7 +283,7 @@ export async function createApp() {
       return cookies.omniapply_guest_id;
     }
     const guestId = `guest_${randomUUID()}`;
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     const cookieStr = `omniapply_guest_id=${guestId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isProd ? '; Secure' : ''}`;
 
     const existing = res.getHeader('Set-Cookie');
@@ -269,7 +322,7 @@ export async function createApp() {
         return res.status(403).json({ error: 'Request origin validation failed.' });
       }
     } else {
-      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+      const isProduction = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
       if (isProduction && parseCookies(req).omniapply_session) {
         return res.status(403).json({ error: 'Origin header is required for cookie-authenticated state changes.' });
       }
@@ -285,7 +338,7 @@ export async function createApp() {
   // --- 1. Health & Readiness Probe (Active PostgreSQL / SQL connectivity test) ---
   app.get('/api/health', async (req: Request, res: Response) => {
     const dbProbe = await db.probeHealth();
-    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL;
+    const isProd = process.env.NODE_ENV === 'production' || !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
     const isHealthy = dbProbe.status === 'healthy' || (!isProd && dbProbe.status === 'degraded');
     const statusCode = isHealthy ? 200 : 503;
 
@@ -294,7 +347,7 @@ export async function createApp() {
       time: new Date().toISOString(), 
       engine: 'OmniApply AI Agent Core',
       database: dbProbe,
-      workerPipeline: 'In-Process Asynchronous Pipeline Worker Engine'
+      workerPipeline: 'Request-bound AI processing; durable background queue not implemented'
     });
   });
 
@@ -326,8 +379,8 @@ export async function createApp() {
       if (!email || typeof email !== 'string' || !email.includes('@')) {
         return res.status(400).json({ error: 'Valid email is required' });
       }
-      if (!password || typeof password !== 'string' || password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+      if (!password || typeof password !== 'string' || password.length < 12 || password.length > 128) {
+        return res.status(400).json({ error: 'Password must be between 12 and 128 characters long' });
       }
 
       const existing = await db.getUserByEmail(email);
@@ -465,8 +518,8 @@ export async function createApp() {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
       const { newPassword } = req.body || {};
-      if (!newPassword || newPassword.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters' });
+      if (!newPassword || newPassword.length < 12 || newPassword.length > 128) {
+        return res.status(400).json({ error: 'Password must be between 12 and 128 characters' });
       }
       await db.changePassword(user.id, newPassword);
       return res.json({ success: true, message: 'Password updated successfully' });
@@ -518,15 +571,36 @@ export async function createApp() {
 
   // --- 3. Profile Ingestion & Deep Analysis Routes ---
   app.post('/api/analyze-profiles', async (req: Request, res: Response) => {
+    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
-      const { urls, userName } = req.body as { urls: ProfileUrls; userName?: string };
-      const name = userName || user.name || 'Engineer';
+      const { urls: requestedUrls, userName } = req.body as { urls?: ProfileUrls; userName?: string };
+      const urls = (requestedUrls && typeof requestedUrls === 'object' ? requestedUrls : {}) as ProfileUrls;
+      const hasCandidateInput = [
+        urls.linkedin,
+        urls.github,
+        urls.leetcode,
+        urls.substack,
+        urls.twitter,
+        urls.portfolio,
+        urls.resumeText,
+      ].some((value) => typeof value === 'string' && value.trim().length > 0);
 
-      const taskId = `task-analysis-${Date.now()}`;
-      const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
+      if (!hasCandidateInput) {
+        return res.status(400).json({
+          error: 'Provide at least one profile URL or resume/background text before analysis.',
+          code: 'CANDIDATE_EVIDENCE_REQUIRED',
+        });
+      }
+
+      const name = typeof userName === 'string' && userName.trim()
+        ? userName.trim().slice(0, 120)
+        : user.name || 'Candidate';
+
+      const taskId = `task-analysis-${randomUUID()}`;
+      const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
         userId: user.id,
@@ -540,22 +614,17 @@ export async function createApp() {
           {
             timestamp: new Date().toISOString(),
             level: 'info',
-            message: `Async worker task dispatched on priority application queue`,
+            message: `Request-bound profile analysis started; no durable background queue is active.`,
             workerId,
             stage: 'Task Queued',
           },
         ],
       };
+      taskForFailure = task;
       await db.saveTask(task);
 
       const analysis = await analyzeCandidateProfiles(
-        urls || {
-          linkedin: 'https://linkedin.com/in/alexrivera-tech',
-          github: 'https://github.com/alexrivera-dev',
-          leetcode: 'https://leetcode.com/u/alex_algorithms',
-          substack: 'https://systemsengineering.substack.com',
-          twitter: 'https://x.com/alexrivera_codes',
-        },
+        urls,
         name,
         async (progress, stage, log) => {
           task.progress = progress;
@@ -577,8 +646,22 @@ export async function createApp() {
 
       res.json({ success: true, taskId, analysis });
     } catch (err: any) {
+      if (taskForFailure) {
+        taskForFailure.status = 'failed';
+        taskForFailure.currentStage = 'Failed';
+        taskForFailure.error = 'Profile analysis failed. Please retry.';
+        taskForFailure.completedAt = new Date().toISOString();
+        try {
+          await db.saveTask(taskForFailure);
+        } catch (persistError) {
+          console.error('Failed to persist profile-analysis failure state:', persistError);
+        }
+      }
       console.error('Error analyzing candidate profiles:', err);
-      res.status(500).json({ error: err.message || 'Failed to analyze profiles' });
+      res.status(500).json({
+        error: 'Profile analysis failed. Please try again.',
+        requestId: (req as any).id,
+      });
     }
   });
 
@@ -591,6 +674,7 @@ export async function createApp() {
 
   // --- 4. Application Package Generation Routes ---
   app.post('/api/generate-application', async (req: Request, res: Response) => {
+    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
@@ -613,9 +697,18 @@ export async function createApp() {
         saveImmediately?: boolean;
       };
 
-      if (!jobTitle || !companyName) {
+      if (
+        typeof jobTitle !== 'string' || !jobTitle.trim() ||
+        typeof companyName !== 'string' || !companyName.trim()
+      ) {
         return res.status(400).json({ error: 'Job title and Company name are required' });
       }
+
+      const safeJobTitle = jobTitle.trim().slice(0, 200);
+      const safeCompanyName = companyName.trim().slice(0, 200);
+      const safeJobDescription = typeof jobDescription === 'string' ? jobDescription.slice(0, 50000) : '';
+      const supportedPlatforms: PlatformType[] = ['wellfound', 'linkedin', 'internshala', 'greenhouse', 'lever', 'general'];
+      const safeTargetPlatform = supportedPlatforms.includes(targetPlatform) ? targetPlatform : 'wellfound';
 
       const userId = user.id;
 
@@ -626,35 +719,36 @@ export async function createApp() {
         });
       }
 
-      const taskId = `task-appgen-${Date.now()}`;
-      const workerId = `async-worker-node-${Math.floor(10 + Math.random() * 90)}`;
+      const taskId = `task-appgen-${randomUUID()}`;
+      const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
         taskId,
         userId,
         type: 'application_generation',
         status: 'running',
         progress: 15,
-        currentStage: `Tailoring Application Package for ${targetPlatform.toUpperCase()}`,
+        currentStage: `Tailoring Application Package for ${safeTargetPlatform.toUpperCase()}`,
         workerId,
         createdAt: new Date().toISOString(),
         logs: [
           {
             timestamp: new Date().toISOString(),
             level: 'info',
-            message: `Async worker task started for ${companyName} (${jobTitle})`,
+            message: `Request-bound application generation started for ${safeCompanyName} (${safeJobTitle}).`,
             workerId,
             stage: 'Job Ingestion',
           },
         ],
       };
+      taskForFailure = task;
       await db.saveTask(task);
 
       const applicationPackage = await generateApplicationPackage(
         candidate,
-        jobTitle,
-        companyName,
-        targetPlatform || 'wellfound',
-        jobDescription || '',
+        safeJobTitle,
+        safeCompanyName,
+        safeTargetPlatform,
+        safeJobDescription,
         salaryExpectation,
         noticePeriod,
         async (progress, stage, log) => {
@@ -665,22 +759,16 @@ export async function createApp() {
         }
       );
 
-      task.status = 'completed';
-      task.progress = 100;
-      task.completedAt = new Date().toISOString();
-      task.result = applicationPackage;
-      await db.saveTask(task);
-
-      const jobId = `job-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const jobId = `job-${randomUUID()}`;
       const jobApplication: JobApplication = {
         id: jobId,
         userId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        jobTitle,
-        companyName,
-        targetPlatform: targetPlatform || 'wellfound',
-        jobDescription,
+        jobTitle: safeJobTitle,
+        companyName: safeCompanyName,
+        targetPlatform: safeTargetPlatform,
+        jobDescription: safeJobDescription,
         salaryExpectation,
         noticePeriod,
         status: 'prepared',
@@ -691,6 +779,12 @@ export async function createApp() {
         await db.saveJob(jobApplication);
       }
 
+      task.status = 'completed';
+      task.progress = 100;
+      task.completedAt = new Date().toISOString();
+      task.result = applicationPackage;
+      await db.saveTask(task);
+
       res.json({
         success: true,
         taskId,
@@ -698,8 +792,22 @@ export async function createApp() {
         applicationPackage,
       });
     } catch (err: any) {
+      if (taskForFailure) {
+        taskForFailure.status = 'failed';
+        taskForFailure.currentStage = 'Failed';
+        taskForFailure.error = 'Application generation failed. Please retry.';
+        taskForFailure.completedAt = new Date().toISOString();
+        try {
+          await db.saveTask(taskForFailure);
+        } catch (persistError) {
+          console.error('Failed to persist application-generation failure state:', persistError);
+        }
+      }
       console.error('Error generating application package:', err);
-      res.status(500).json({ error: err.message || 'Failed to generate application package' });
+      res.status(500).json({
+        error: 'Application generation failed. Please try again.',
+        requestId: (req as any).id,
+      });
     }
   });
 
@@ -747,11 +855,8 @@ export async function createApp() {
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const existingJob = await db.getJob(id);
+    const existingJob = await db.getJobForUser(id, user.id);
     if (!existingJob) return res.status(404).json({ error: 'Job not found' });
-    if (existingJob.userId !== user.id) {
-      return res.status(404).json({ error: 'Job not found' });
-    }
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       return res.status(400).json({ error: 'Invalid job update payload.' });
     }
@@ -777,7 +882,7 @@ export async function createApp() {
       return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
     }
 
-    const updated = await db.updateJob(id, updates);
+    const updated = await db.updateJob(id, updates, user.id);
     res.json({ success: true, job: updated });
   });
 
@@ -786,12 +891,9 @@ export async function createApp() {
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const existingJob = await db.getJob(id);
+    const existingJob = await db.getJobForUser(id, user.id);
     if (!existingJob) {
       return res.status(404).json({ error: 'Job not found' });
-    }
-    if (existingJob.userId !== user.id) {
-      return res.status(403).json({ error: 'Forbidden. You do not have permission to modify this job.' });
     }
 
     const { status, notes } = req.body || {};
@@ -801,7 +903,7 @@ export async function createApp() {
     if (notes !== undefined && (typeof notes !== 'string' || notes.length > 5000)) {
       return res.status(400).json({ error: 'Job notes must be a string of at most 5000 characters.' });
     }
-    const updated = await db.updateJobStatus(id, status, notes);
+    const updated = await db.updateJobStatus(id, status, notes, user.id);
     res.json({ success: true, job: updated });
   });
 
@@ -963,7 +1065,7 @@ Guidelines:
     const user = await getUserFromReq(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
-    const job = await db.getJob(req.params.id);
+    const job = await db.getJobForUser(req.params.id, user.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -992,7 +1094,7 @@ Guidelines:
 
       const { id } = req.params;
       const { offerDetails } = req.body;
-      const job = await db.getJob(id);
+      const job = await db.getJobForUser(id, user.id);
       if (!job) {
         return res.status(404).json({ error: 'Job not found' });
       }
@@ -1000,7 +1102,7 @@ Guidelines:
         return res.status(403).json({ error: 'Forbidden. You do not have permission to modify offer details for this job.' });
       }
 
-      const updated = await db.updateJob(id, { offerDetails });
+      const updated = await db.updateJob(id, { offerDetails }, user.id);
       res.json({ success: true, job: updated });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to update offer details' });
@@ -1012,7 +1114,7 @@ Guidelines:
     if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
 
     const { id } = req.params;
-    const job = await db.getJob(id);
+    const job = await db.getJobForUser(id, user.id);
     if (!job) {
       return res.status(404).json({ error: 'Job not found' });
     }
@@ -1020,7 +1122,7 @@ Guidelines:
       return res.status(403).json({ error: 'Forbidden. You do not have permission to delete this job.' });
     }
 
-    const deleted = await db.deleteJob(id);
+    const deleted = await db.deleteJob(id, user.id);
     res.json({ success: deleted });
   });
 
@@ -1035,8 +1137,8 @@ Guidelines:
   app.get('/api/tasks/:id', async (req: Request, res: Response) => {
     const user = await getUserFromReq(req);
     if (!user) return res.status(401).json({ error: 'Unauthorized.' });
-    const task = await db.getTask(req.params.id);
-    if (!task || task.userId !== user.id) {
+    const task = await db.getTaskForUser(req.params.id, user.id);
+    if (!task) {
       return res.status(404).json({ error: 'Task not found' });
     }
     res.json({ task });
@@ -1049,7 +1151,7 @@ Guidelines:
     }
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
-    const tasks = await db.getAllTasks();
+    const tasks = await db.getAllTasksForMetrics();
     const activeTasks = tasks.filter(t => t.status === 'running' || t.status === 'queued').length;
 
     res.json({
@@ -1149,8 +1251,8 @@ Guidelines:
       let referencedJob: JobApplication | undefined;
       if (referencedJobId) {
         if (!user) return res.status(404).json({ error: 'Referenced job not found.' });
-        referencedJob = await db.getJob(referencedJobId);
-        if (!referencedJob || referencedJob.userId !== user.id) {
+        referencedJob = await db.getJobForUser(referencedJobId, user.id);
+        if (!referencedJob) {
           return res.status(404).json({ error: 'Referenced job not found.' });
         }
       }

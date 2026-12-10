@@ -27,39 +27,29 @@ interface AtsScanModalProps {
   initialResumeText?: string;
 }
 
-const SAMPLE_RESUME = `Alex Chen | Full Stack Engineer | San Francisco, CA
-alex.chen.dev@gmail.com | github.com/alexchen-dev
+const SAMPLE_RESUME = `[DEMO ONLY — REPLACE WITH YOUR ACTUAL RESUME]
 
-SUMMARY:
-Results-driven software engineer with 4+ years of experience building resilient web applications, distributed APIs, and real-time backend microservices in TypeScript, React, and Node.js.
+Name: [Your name]
+Summary: [Add a factual summary based on your own experience]
+Experience:
+- [Employer, role, dates, responsibilities, and outcomes you can verify]
+Projects:
+- [Project name, source link, your personal contribution, and evidence]
+Skills:
+- [List technologies you have actually used]
 
-EXPERIENCE:
-Software Engineer | CloudScale Systems (2023 - Present)
-- Designed and maintained high-throughput ingestion pipelines handling 50k+ daily events using Node.js and PostgreSQL.
-- Decreased p95 API response times by 32% via Redis caching layer and SQL query optimization.
-- Collaborated closely with cross-functional product and security teams to ship RBAC multi-tenant workspaces.
+This is a placeholder template, not a real candidate profile.`;
 
-Full Stack Developer | NexaFlow Technologies (2021 - 2023)
-- Built responsive client dashboards using React, TypeScript, and Tailwind CSS, increasing daily active user engagement by 24%.
-- Migrated legacy REST endpoints to modular GraphQL services with automated integration testing.
+const SAMPLE_JOB = `[DEMO ONLY — REPLACE WITH A REAL JOB DESCRIPTION]
 
-EDUCATION & SKILLS:
-B.S. in Computer Science, UC Davis (2021)
-Languages: TypeScript, JavaScript, Python, SQL, HTML/CSS
-Frameworks & Tools: React, Next.js, Node.js, Express, Docker, PostgreSQL, Redis, Jest, Git`;
-
-const SAMPLE_JOB = `Senior Software Engineer (Full Stack) - Payments Infrastructure
-Stripe | San Francisco, CA (Hybrid)
-
-About the Role:
-We are looking for an experienced Full Stack Engineer to architect and expand our global payments processing engine and developer-facing APIs. You will work across the stack to build resilient, distributed systems that process billions in global commerce.
-
+Role: Software Engineer
+Company: [Company name]
 Requirements:
-- 4+ years of professional full-stack development experience with modern TypeScript/JavaScript and backend services (Node.js, Go, or Java).
-- Strong experience with relational databases (PostgreSQL/MySQL), transaction isolation, and high-volume data modeling.
-- Solid understanding of distributed systems, idempotency, event-driven architectures (Kafka/RabbitMQ), and API security.
-- Track record of designing intuitive frontend developer tools in React and TypeScript.
-- Strong product intuition and ability to lead end-to-end technical execution.`;
+- [Copy exact requirements from the actual job posting]
+- [Add required technologies and experience]
+- [Add responsibilities and qualifications]
+
+This is a placeholder template, not a live job posting.`;
 
 export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   isOpen,
@@ -67,11 +57,11 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   onApplyDossier,
   initialResumeText,
 }) => {
-  const [candidateName, setCandidateName] = useState('Alex Chen');
-  const [targetRole, setTargetRole] = useState('Senior Full Stack Engineer');
-  const [companyName, setCompanyName] = useState('Stripe');
-  const [resumeText, setResumeText] = useState(initialResumeText || SAMPLE_RESUME);
-  const [jobDescription, setJobDescription] = useState(SAMPLE_JOB);
+  const [candidateName, setCandidateName] = useState('');
+  const [targetRole, setTargetRole] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [resumeText, setResumeText] = useState(initialResumeText || '');
+  const [jobDescription, setJobDescription] = useState('');
   
   const [isScanning, setIsScanning] = useState(false);
   const [scanStage, setScanStage] = useState('');
@@ -81,9 +71,9 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
   if (!isOpen) return null;
 
   const handleLoadSample = () => {
-    setCandidateName('Alex Chen');
-    setTargetRole('Senior Full Stack Engineer');
-    setCompanyName('Stripe');
+    setCandidateName('Demo Candidate');
+    setTargetRole('Software Engineer (Demo)');
+    setCompanyName('Example Company');
     setResumeText(SAMPLE_RESUME);
     setJobDescription(SAMPLE_JOB);
     setScanResult(null);
@@ -102,7 +92,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
 
     setErrorMessage(null);
     setIsScanning(true);
-    setScanStage('Parsing resume tokens & ATS structure...');
+    setScanStage('Comparing supplied resume and job-description keywords...');
 
     const stageTimer1 = setTimeout(() => {
       setScanStage('Cross-referencing 200+ recruiter keywords & skills...');
@@ -132,12 +122,12 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to complete ATS scan');
+        throw new Error(data.error || 'Failed to complete keyword review');
       }
 
       setScanResult(data.result);
     } catch (err: any) {
-      console.error('[ATS Scan Error]:', err);
+      console.error('[Keyword Review Error]:', err);
       setErrorMessage(err.message || 'Error processing scan. Please retry.');
     } finally {
       clearTimeout(stageTimer1);
@@ -182,14 +172,14 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-bold text-white tracking-tight">
-                  Instant ATS Resume Audit & Scorecard
+                  Resume-to-Job Keyword Review
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                   Free Tool
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Audited against modern ATS parsers (Greenhouse, Lever, Workday) with AI keyword analysis.
+                Compares supplied resume text with the job description. This is not an employer-specific ATS parser simulation or compatibility certification.
               </p>
             </div>
           </div>
@@ -222,19 +212,19 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div className="flex items-center gap-6">
                   {/* Radial Score */}
                   <div className={`h-24 w-24 rounded-2xl border-2 flex flex-col items-center justify-center font-mono ${getScoreColor(scanResult.score)} shadow-xl`}>
-                    <span className="text-3xl font-extrabold tracking-tight">{scanResult.score}%</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider">Grade {scanResult.grade}</span>
+                    <span className="text-lg font-extrabold tracking-tight">Not scored</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Keyword review only</span>
                   </div>
 
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <h3 className="text-base font-bold text-white">
-                        ATS Audit for {targetRole || 'Target Role'}
+                        Keyword Review for {targetRole || 'Target Role'}
                       </h3>
                       <span className="text-xs text-slate-400">@ {companyName || 'Target Company'}</span>
                     </div>
                     <p className="text-xs text-slate-300 max-w-md">
-                      Estimated recruiter callback rate: <strong className="text-emerald-400">{scanResult.estimatedCallbackProbability}</strong>
+                      Recruiter callback probability: <strong className="text-slate-200">Not estimated; no validated prediction model is used.</strong>
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">
@@ -269,7 +259,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                   <div className="flex items-center gap-2 mb-3">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                      Matched ATS Keywords ({scanResult.matchedKeywords.length})
+                      Exact Matched Terms ({scanResult.matchedKeywords.length})
                     </h4>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -325,7 +315,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800 space-y-2">
                   <h4 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Critical Gaps & Parser Vulnerabilities</span>
+                    <span>Missing Terms & Review Notes</span>
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-300">
                     {scanResult.criticalGaps.map((gap, i) => (
@@ -356,7 +346,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white">Want OmniApply to bridge these missing keywords?</h4>
                   <p className="text-[11px] text-slate-300">
-                    Deploy your autonomous agent to rewrite bullet points, extract GitHub proof, and score 95%+ in Job Studio.
+                    Use Job Studio to prepare a draft. Confirm every project, skill, achievement, and experience claim before submitting.
                   </p>
                 </div>
                 <button
@@ -460,7 +450,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <Zap className="h-4 w-4 text-amber-400" />
-                  <span>Instant semantic keyword match against Greenhouse & Lever criteria</span>
+                  <span>Exact keyword overlap from the supplied text; no ATS parser simulation.</span>
                 </div>
 
                 <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -477,7 +467,7 @@ export const AtsScanModal: React.FC<AtsScanModalProps> = ({
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4" />
-                        <span>Calculate ATS Match Score</span>
+                        <span>Review Keyword Overlap</span>
                       </>
                     )}
                   </button>

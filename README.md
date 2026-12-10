@@ -1,14 +1,14 @@
-# 🚀 OmniApply AI — Autonomous Engineering Career Engine
+# OmniApply AI — Career Application Workspace
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://reactjs.org/)
 [![Express](https://img.shields.io/badge/Express-4.x-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-Google_AI-4285F4?style=flat-square&logo=google&logoColor=white)](https://ai.google.dev/)
-[![Status](https://img.shields.io/badge/Release-v2.0_Commercial-emerald?style=flat-square)]()
-[![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Status](https://img.shields.io/badge/Release-v2.0_Preview-emerald?style=flat-square)]()
+[![License](https://img.shields.io/badge/License-not%20yet%20published-lightgrey?style=flat-square)](#licensing)
 
-**OmniApply AI** is an engineering-first career assistant and application preparation engine. It ingests your authentic technical footprint across **GitHub, LeetCode, Substack, LinkedIn, and Portfolio sites**, parses job requirements, and generates ATS-optimized resumes, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), 4-stage recruiter follow-ups with calendar sync, and interactive offer negotiation models.
+**OmniApply AI** is an engineering-first career assistant and application preparation engine. It can retrieve public technical signals from supported **GitHub, LeetCode, Substack, and portfolio** sources, and accept candidate-provided resume/background text. LinkedIn and X/Twitter profile content is not currently retrieved. It helps prepare ATS-oriented resume drafts, platform-specific pitches (**Wellfound, LinkedIn, Internshala, Greenhouse, Lever**), recruiter follow-up drafts with downloadable calendar reminders, and offer-negotiation scenarios. Candidate review is required before use.
 
 ---
 
@@ -17,7 +17,7 @@
 - [📊 Interactive System Architecture & Infographics](#-interactive-system-architecture--infographics)
   - [1. End-to-End Application Synthesis Pipeline](#1-end-to-end-application-synthesis-pipeline)
   - [2. Multi-Signal Footprint Ingestion Flow](#2-multi-signal-footprint-ingestion-flow)
-  - [3. Razorpay Checkout & Doodle Advisory Flow](#3-razorpay-checkout--doodle-advisory-flow)
+  - [3. Billing & Advisory Status](#3-billing--advisory-status)
   - [4. Job Application State Machine](#4-job-application-state-machine)
 - [⚖️ Honest Comparison: OmniApply vs. Generic AI Prompting](#️-honest-comparison-omniapply-vs-generic-ai-prompting)
 - [🌟 Key Core Capabilities](#-key-core-capabilities)
@@ -26,7 +26,7 @@
   - [3. Recruiter Follow-up Drip Sequencer & RFC 5545 .ICS Sync](#3-recruiter-follow-up-drip-sequencer--rfc-5545-ics-sync)
   - [4. Salary Negotiation & 409A Equity Valuation Calculator](#4-salary-negotiation--409a-equity-valuation-calculator)
   - [5. Platform-Tailored Adapters (Wellfound, LinkedIn, Internshala)](#5-platform-tailored-adapters-wellfound-linkedin-internshala)
-  - [6. Razorpay Commercial Billing & Doodle 1:1 Advisory](#6-razorpay-commercial-billing--doodle-11-advisory)
+  - [6. Billing & Advisory](#6-billing--advisory)
   - [7. Fail-Closed PostgreSQL & Local SQLite WASM Engine](#7-fail-closed-postgresql--local-sqlite-wasm-engine)
 - [📡 Comprehensive API Reference](#-comprehensive-api-reference)
 - [🛠️ Tech Stack & Security Model](#️-tech-stack--security-model)
@@ -45,12 +45,12 @@ flowchart TD
         GH["GitHub REST API<br/>• Repos & PRs<br/>• Language AST<br/>• Commit cadence"]
         LC["LeetCode GraphQL<br/>• DSA Percentiles<br/>• Tag Breakdown<br/>• Solved Totals"]
         SS["Substack RSS<br/>• Technical Essays<br/>• Architecture Posts<br/>• Voice DNA"]
-        LI["LinkedIn / Portfolio<br/>• Work Experience<br/>• Education & Bio<br/>• Career Timeline"]
+        PF["Candidate-provided resume text / public portfolio<br/>• Retrieved page content<br/>• Parsed projects and skills<br/>• Source URLs and evidence snippets"]
     end
 
     subgraph NormalizationEngine["2. Candidate Intelligence Core"]
         NORM["Signal Sanitizer & Scraper Fallback"]
-        DOSSIER["Unified Candidate Dossier<br/>• Verified Skills Matrix<br/>• STAR Project Bullets<br/>• Authentic Code Citations"]
+        DOSSIER["Candidate Dossier<br/>• Retrieved source signals<br/>• Source-linked evidence snippets<br/>• AI-generated narrative requires review"]
     end
 
     subgraph JobAnalysis["3. Job Posting Analysis"]
@@ -74,7 +74,7 @@ flowchart TD
     GH --> NORM
     LC --> NORM
     SS --> NORM
-    LI --> NORM
+    PF --> NORM
     NORM --> DOSSIER
 
     JD --> PARSE --> GAP
@@ -101,7 +101,7 @@ sequenceDiagram
     participant Gemini as Gemini 2.5 Flash
     participant DB as SQLite WASM / PostgreSQL
 
-    Candidate->>Client: Input Profile URLs (GitHub, LeetCode, Substack)
+    Candidate->>Client: Input GitHub, LeetCode, Substack, portfolio URLs or resume text
     Client->>Server: POST /api/analyze-profiles
     Server->>Scrapers: Trigger Non-Blocking Ingestion (4s timeout)
     
@@ -115,7 +115,7 @@ sequenceDiagram
 
     Scrapers-->>Server: Normalized Technical Signals
     Server->>Gemini: Synthesize Unified Candidate Dossier
-    Gemini-->>Server: Verified Skills Matrix + STAR Experience
+    Gemini-->>Server: Draft narrative using retrieved source signals and candidate input
     Server->>DB: Persist Candidate Dossier (User Session)
     Server-->>Client: 200 OK with Candidate Analysis
     Client-->>Candidate: Render Skills Radar & Dossier Preview
@@ -123,40 +123,18 @@ sequenceDiagram
 
 ---
 
-### 3. Razorpay Checkout & Doodle Advisory Flow
+### 3. Billing & Advisory Status
+
+Customer-facing paid checkout is currently disabled. The payment backend has order, verification, webhook, and subscription safeguards under development, but there is no approved end-to-end sandbox release yet. Do not present paid plans as purchasable.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor Candidate as Candidate
-    participant UI as Pricing & Booking Modal
-    participant Backend as Express Commerce API
-    participant Razorpay as Razorpay API Gateway
-    participant Doodle as Doodle Calendar Sync
-
-    Candidate->>UI: Select Plan (Starter / Pro / Career Suite)
-    UI->>Backend: POST /api/razorpay/create-order { tier, currency, cycle }
-    Backend->>Razorpay: Initialize Order (INR / USD with HMAC signature key)
-    Razorpay-->>Backend: Order Object (id, amount, currency)
-    Backend-->>UI: Order Metadata + Checkout Configuration
-    UI->>Candidate: Open Razorpay Modal (UPI, Netbanking, Cards)
-    
-    Candidate->>UI: Authorize Payment
-    UI->>Backend: POST /api/razorpay/verify-payment { order_id, payment_id, signature }
-    Backend->>Backend: Constant-Time HMAC-SHA256 Signature Verification
-    Backend->>Backend: Upgrade User Subscription Tier in Database
-    Backend-->>UI: 200 OK + Instant Feature Unlock
-
-    opt 1:1 Executive Advisory (Doodle)
-        Candidate->>UI: Schedule 1:1 Offer Strategy Session
-        UI->>Backend: POST /api/doodle/book-session { name, email, targetRole, timeSlot }
-        Backend->>Doodle: Create Calendar Reservation & Sync RFC 5545 .ICS
-        Backend-->>UI: 200 OK + Confirmation & Calendar Invite
-        UI-->>Candidate: Display Google/Apple Calendar Add Button
-    end
+flowchart TD
+    USER["User selects a paid plan"] --> BLOCK["Checkout remains disabled"]
+    BLOCK --> NOCHARGE["No customer charge is initiated"]
+    ADMIN["Engineering validation"] --> SANDBOX["Razorpay sandbox E2E still required"]
+    SANDBOX --> APPROVAL["Explicit release approval required"]
+    USER --> ADVISORY["Optional external Doodle booking link"]
 ```
-
----
 
 ### 4. Job Application State Machine
 
@@ -195,10 +173,10 @@ stateDiagram-v2
 | **Code Footprint Ingestion** | ❌ None (Manual copy-paste) | ✅ Direct GitHub API & repo analysis | Cites real commit histories, language breakdowns, and architecture. |
 | **Hallucination Prevention** | ❌ High (Invented metrics & jobs) | ✅ Strict Grounding on public profiles | Prevents awkward interview situations where you cannot defend your resume. |
 | **Platform Pitch Specialization** | ❌ Generic cover letter output | ✅ Wellfound, LinkedIn, Internshala, ATS | Tailors length, tone, and format to each platform's culture. |
-| **ATS OCR Structure** | ⚠️ Often introduces tables/columns | ✅ Strict Single-Column standard layout | Ensures 100% readability across Greenhouse, Lever, and Workday. |
-| **Follow-up Timing** | ❌ None | ✅ 4-Stage Cadence + RFC 5545 `.ics` | Automatically populates follow-up reminders in your calendar. |
+| **ATS OCR Structure** | ⚠️ Often introduces tables/columns | ✅ Single-column resume formatting | Designed to be ATS-friendly; compatibility must be checked against each employer's system. |
+| **Follow-up Timing** | ❌ None | ✅ 4-Stage Cadence + RFC 5545 `.ics` | Provides an `.ics` file that the user can choose to import into a calendar. |
 | **Offer Negotiation Model** | ⚠️ Generic tips | ✅ Levels.fyi Percentiles + 409A Equity math | Evaluates tax, vesting cliffs, and startup dilution scenarios. |
-| **Data Privacy** | ❌ Uploaded to 3P training sets | ✅ Self-Serve Account & Data Export/Purge | Full GDPR-compliant data export and deletion at any time. |
+| **Data Controls** | Depends on the provider | ✅ Account export and deletion endpoints | Export and deletion features exist; legal compliance and end-to-end deletion coverage still require independent validation. |
 
 ---
 
@@ -231,12 +209,11 @@ stateDiagram-v2
 - **Wellfound (AngelList)**: Concise founder pitch (150–200 words) highlighting 0-to-1 build speed, technical ownership, and equity expectations.
 - **LinkedIn InMail**: Compact 120-word recruiter note with bulleted achievements and a 300-character connection request template.
 - **Internshala**: Formatted answers to platform screening prompts (e.g., "Why should you be hired for this internship?").
-- **Enterprise ATS**: Formal cover letter, tailored resume bullets, and technical screening responses.
+- **Application drafting**: Editable cover letters, resume drafts, and screening responses with candidate review required. Keyword overlap is not an ATS compatibility certification.
 
-### 6. Razorpay Commercial Billing & Doodle 1:1 Advisory
-- **Razorpay Integration**: Native checkout supporting **UPI (Google Pay, PhonePe, Paytm), Netbanking, and International Credit/Debit Cards** in INR (₹) and USD ($).
-- **HMAC Signature Verification**: Secure server-side validation using SHA-256 HMAC tokens.
-- **Doodle 1:1 Advisory Scheduling**: Built-in executive career strategy booking with instant calendar invite dispatch.
+### 6. Billing & Advisory
+- **Payment lifecycle**: Razorpay order verification, webhook handling, durable payment records, and subscription safeguards are under development and review. **Customer checkout is currently disabled**; do not treat paid plans as purchasable.
+- **Advisory scheduling**: Doodle booking is an external scheduling link/configuration, not a verified native calendar reservation workflow.
 
 ### 7. Fail-Closed PostgreSQL & Local SQLite WASM Engine
 - **Production Persistence**: Direct PostgreSQL integration (`DATABASE_URL`) with fail-closed security in production.
@@ -267,9 +244,9 @@ stateDiagram-v2
 - `DELETE /api/jobs/:id` — Remove job application record.
 
 ### Payments & Advisory
-- `POST /api/razorpay/create-order` — Create Razorpay checkout order.
-- `POST /api/razorpay/verify-payment` — Verify payment HMAC signature and activate subscription.
-- `POST /api/doodle/book-session` — Schedule 1:1 advisory session with calendar sync.
+- `POST /api/razorpay/create-order` — Disabled behind a source-controlled release gate; not available for customer checkout.
+- `POST /api/razorpay/verify-payment` — Payment verification path under review; paid checkout remains disabled.
+- Doodle scheduling is an optional external link only; OmniApply does not provide advisory sessions or calendar synchronization.
 
 ### Authentication & Account Security
 - `POST   /api/auth/register` — Create new account with CSPRNG OTP verification.
@@ -296,8 +273,8 @@ stateDiagram-v2
          |                           |                           |
 +--------+--------+         +--------+--------+         +--------+--------+
 |    AI CORE      |         |    SECURITY     |         |   COMMERCE      |
-| Google GenAI    |         | PBKDF2 (100k)   |         | Razorpay API    |
-| Gemini 2.5 Flash|         | HMAC-SHA256 JWT |         | Doodle Sync     |
+| Google GenAI    |         | PBKDF2-HMAC-SHA512 (210k) |         | Razorpay API    |
+| Gemini 2.5 Flash|         | HMAC-SHA256 JWT |         | External Doodle link |
 | Grounding AST   |         | CSPRNG OTP      |         | Resend Email    |
 +-----------------+         +-----------------+         +-----------------+
 ```
@@ -312,15 +289,15 @@ stateDiagram-v2
 ## 🚀 Local Development & Quickstart
 
 ### Prerequisites
-- **Node.js**: 18.x or higher
+- **Node.js**: 22.x (matches CI)
 - **npm**: 9.x or higher
 
 ### Quickstart Steps
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/your-username/omniapply-ai.git
-   cd omniapply-ai
+   git clone https://github.com/721189/OmniApply-Agent.git
+   cd OmniApply-Agent
    ```
 
 2. **Install dependencies:**
@@ -343,7 +320,7 @@ stateDiagram-v2
    # Database (PostgreSQL for production; local dev defaults to embedded SQLite)
    DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 
-   # Commerce & Payments (Optional for local testing; mock fallback provided)
+   # Commerce & Payments (checkout remains disabled until provider sandbox E2E validation)
    RAZORPAY_KEY_ID=rzp_test_your_key_id
    RAZORPAY_KEY_SECRET=your_key_secret
 
@@ -370,9 +347,13 @@ stateDiagram-v2
 
 ---
 
+## Licensing
+
+No license file is currently published in this repository. The MIT badge and any implication of open-source reuse have therefore been removed. Until the owner publishes an explicit license, no permission to copy, modify, redistribute, or commercially reuse the source code should be assumed. A commercial or dual-licensing model should be selected and reviewed before external distribution.
+
 ## 💡 Honest Disclosures & Operational Constraints
 
-1. **Grounded in Public Signals**: The quality and specificity of generated applications depend entirely on your provided technical profiles. If a GitHub or LeetCode profile has limited public activity, the engine outputs concise, strictly verified materials rather than inventing placeholder projects.
+1. **Evidence-aware drafting**: Structured skills and project details are derived from successfully retrieved source data. When evidence is missing, the product leaves sections blank or requests candidate input. AI-generated narrative is a draft and must be reviewed; no ATS score or hiring outcome is guaranteed.
 2. **Human-in-the-Loop Required**: Always review generated cover notes, resume bullets, and salary parameters before submitting applications.
 3. **No Unattended Auto-Applying**: OmniApply AI is a drafting and preparation engine. It does not perform automated browser clicks on third-party job portals, keeping your accounts fully compliant with platform terms of service.
 4. **Third-Party API Rate Limits**: Public scrapers (GitHub, LeetCode, Substack) are subject to external rate limits. If rate limits are encountered, the engine gracefully falls back to structured template baselines.
@@ -381,5 +362,5 @@ stateDiagram-v2
 ---
 
 <div align="center">
-  <sub>OmniApply AI — Autonomous Engineering Career Intelligence</sub>
+  <sub>OmniApply AI — Career Application Workspace</sub>
 </div>

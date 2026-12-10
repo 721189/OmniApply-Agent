@@ -19,8 +19,8 @@ export const ResumeBuilderModal: React.FC<ResumeBuilderModalProps> = ({
   isOpen,
   onClose,
   resumePackage,
-  candidateName = 'Alex Chen',
-  jobTitle = 'Software Engineer',
+  candidateName = 'Candidate',
+  jobTitle = 'Target Role',
   companyName = 'Target Company',
   onRegenerate,
 }) => {

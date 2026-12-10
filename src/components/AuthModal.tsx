@@ -309,8 +309,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <label className="text-xs font-semibold text-slate-300">
                   Password
                 </label>
-                {mode === 'login' && (
-                  <span className="text-[11px] text-slate-400">Demo: password123</span>
+                {mode === 'register' && (
+                  <span className="text-[11px] text-slate-400">Use 12–128 characters. A longer passphrase is recommended.</span>
                 )}
               </div>
               <div className="relative">
@@ -318,7 +318,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={mode === 'register' ? 12 : undefined}
+                  maxLength={128}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

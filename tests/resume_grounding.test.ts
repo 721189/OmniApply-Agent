@@ -76,6 +76,10 @@ describe('Resume Generator Factual Grounding & Anti-Fabrication Tests', () => {
     expect(pkg.structuredResume.location).toBeUndefined();
     expect(pkg.structuredResume.email).toBe('');
     expect(pkg.structuredResume.education).toEqual([]); // Zero fake education
+    expect(pkg.structuredResume.experience).toEqual([]); // Public skills/strengths are not employment history
+    expect(pkg.structuredResume.links.linkedin).toBeUndefined(); // Never invent profile handles
+    expect(pkg.structuredResume.links.leetcode).toBeUndefined();
+    expect(pkg.structuredResume.summary).not.toContain('demonstrated expertise');
 
     // 2. Check LaTeX output
     const latex = pkg.latexSource;
@@ -88,6 +92,51 @@ describe('Resume Generator Factual Grounding & Anti-Fabrication Tests', () => {
     expect(latex).not.toContain('OmniApply Career Intelligence Platform');
     expect(latex).not.toContain('alex.chen@example.org');
     expect(latex).not.toContain('alexchen-dev');
+  });
+
+  it('should not invent project implementation details from an empty repository description', () => {
+    const candidate = {
+      id: 'analysis-repo-only',
+      fullName: 'Jordan Taylor',
+      tagline: '',
+      executiveSummary: '',
+      experienceLevel: '',
+      skillsMatrix: [],
+      sourcesAnalyzed: {
+        linkedin: false, github: true, leetcode: false, substack: false, twitter: false,
+      },
+      githubMetrics: {
+        username: '',
+        totalRepos: 1,
+        topLanguages: [],
+        featuredRepos: [{
+          repoName: 'empty-project',
+          stars: 0,
+          forks: 0,
+          primaryLanguage: '',
+          description: '',
+          architecturalHighlights: '',
+        }],
+        commitFrequency: 'Not available',
+        codeQualityRating: 0,
+      },
+      leetcodeMetrics: {
+        totalSolved: 0, easySolved: 0, mediumSolved: 0, hardSolved: 0,
+        estimatedRating: 0, topTopics: [], globalRankingTopPercent: 'Not available',
+      },
+      linkedinHighlights: { headline: '', yearsOfExp: 0, keyAchievements: [], industryDomains: [] },
+      substackInsights: { handle: '', publicationTopics: [], technicalDepthScore: 0, notableArticles: [] },
+      twitterSignals: { handle: '', publicBuildingFocus: [], domainAuthority: 'Not available' },
+      keyStrengths: [], competitiveAdvantages: [], growthAreas: [], overallMarketFitScore: 0,
+      analyzedAt: new Date().toISOString(),
+    } as CandidateAnalysis;
+
+    const pkg = generateTailoredResumePackage(candidate, 'Engineer', 'Example Co', '');
+    expect(pkg.structuredResume.projects).toHaveLength(1);
+    expect(pkg.structuredResume.projects[0].title).toBe('empty-project');
+    expect(pkg.structuredResume.projects[0].bullets).toEqual(['Public GitHub repository listed: empty-project']);
+    expect(pkg.structuredResume.projects[0].bullets.join(' ')).not.toMatch(/architected|implemented|deployed|engineered/i);
+    expect(pkg.structuredResume.experience).toEqual([]);
   });
 
   it('should render verified education and experience when present', () => {
@@ -148,6 +197,23 @@ describe('Resume Generator Factual Grounding & Anti-Fabrication Tests', () => {
     expect(escapeLatex('100% test & scale $50 #1_item {code}~^\\')).toBe(
       '100\\% test \\& scale \\$50 \\#1\\_item \\{code\\}\\textasciitilde{}\\textasciicircum{}\\textbackslash{}'
     );
+  });
+
+  it('should not invent technologies or company research in follow-up templates', () => {
+    const candidate = {
+      fullName: 'Taylor Candidate',
+      githubMetrics: { username: '', topLanguages: [], featuredRepos: [] },
+      skillsMatrix: [],
+      portfolioDetails: undefined,
+    } as unknown as CandidateAnalysis;
+
+    const sequence = generateFollowUpSequence(candidate, 'Engineer', 'Example Co');
+    expect(sequence.emails[0].body).not.toContain('TypeScript');
+    expect(sequence.emails[0].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[1].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[2].body).toContain('[CANDIDATE INPUT REQUIRED');
+    expect(sequence.emails[2].body).not.toContain('I put together');
+    expect(sequence.emails[2].callToAction).toContain('Do not send unless');
   });
 
   it('should generate factual follow-up sequences without fake handles', () => {

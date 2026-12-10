@@ -9,14 +9,14 @@ import {
 } from '../server/services/auth';
 
 describe('Authentication & Cryptography Unit Tests', () => {
-  it('should securely hash password with PBKDF2 and 100k iterations', () => {
+  it('should securely hash password with versioned PBKDF2-HMAC-SHA512 and 210k iterations', () => {
     const password = 'CorrectHorseBatteryStaple123!';
     const { hash, salt } = hashPassword(password);
 
     expect(hash).toBeDefined();
     expect(salt).toBeDefined();
     expect(hash.length).toBe(128); // 64-byte hex digest
-    expect(salt.length).toBe(32);  // 16-byte hex salt
+    expect(salt).toMatch(/^pbkdf2-sha512\$210000\$[a-f0-9]{32}$/);
 
     // Correct password verifies successfully
     const isValid = verifyPassword(password, hash, salt);

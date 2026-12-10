@@ -24,7 +24,6 @@ import {
   DoodleUnderline, 
   DoodleSparkle, 
   DoodleCircleBadge,
-  RazorpayBadge 
 } from './DoodleAccents';
 
 const PAID_CHECKOUT_ENABLED = false;
@@ -92,7 +91,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           amount: orderData.amount,
           currency: orderData.currency,
           name: 'OmniApply AI',
-          description: tier === 'executive' ? 'Executive Pass + Doodle 1:1 Advisory' : 'Pro Autonomous Career Agent',
+          description: tier === 'executive' ? 'Executive plan preview' : 'Pro plan preview',
           image: '/icon.png',
           order_id: orderData.orderId,
           prefill: {
@@ -193,19 +192,19 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   const faqs = [
     {
       q: 'How does Razorpay payment work?',
-      a: 'Razorpay powers fast, secure transactions worldwide. In India, you can pay instantly using UPI (Google Pay, PhonePe, Paytm, CRED), NetBanking across 50+ banks, RuPay/Visa/Mastercard debit and credit cards, and EMI. International credit cards are also accepted seamlessly.',
+      a: 'Paid checkout is currently disabled while payment lifecycle safeguards and Razorpay sandbox end-to-end tests are completed. No customer charge can be initiated from OmniApply.',
     },
     {
       q: 'What is the Doodle 1-on-1 Executive Advisory session?',
-      a: 'Executive Pass members get direct booking access through Doodle to schedule 1:1 strategy consultations with senior hiring managers and engineers. We review your live offers, calculate equity values, formulate counter-offers, and run realistic mock technical or behavioral interview sessions.',
+      a: 'The Doodle control opens an external scheduling page only if a booking URL is configured. OmniApply does not include or confirm an advisory provider or mock-interview service.',
     },
     {
       q: 'Can I generate Doodle availability polls for recruiters?',
-      a: 'Yes! OmniApply integrates with Doodle so you can quickly generate a meeting poll with your open interview slots, saving back-and-forth scheduling headaches with recruiters.',
+      a: 'The app can open a generic Doodle poll-creation page. It does not read your calendar, find availability, or synchronize interview slots.',
     },
     {
       q: 'Can I cancel or pause my subscription anytime?',
-      a: 'Yes, with one click in your settings. There are no contracts. If you cancel, you retain full access until the end of your billing cycle with zero questions asked.',
+      a: 'Paid checkout and self-serve subscription cancellation are not currently available. Do not rely on subscription changes until the billing release is approved.',
     },
   ];
 
@@ -229,14 +228,14 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-1.5">
                     <span>OmniApply Plans & Upgrades</span>
                   </h2>
-                  <RazorpayBadge />
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">Checkout disabled</span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1">
                     <Calendar className="h-3 w-3" />
-                    <span>Doodle 1:1</span>
+                    <span>External Doodle links</span>
                   </span>
                 </div>
                 <p className="text-xs text-slate-400">
-                  Autonomous career agent powered by real code verification, secure Razorpay checkout & Doodle coaching.
+                  Plan preview for application drafting and external scheduling links. Paid checkout is disabled.
                 </p>
               </div>
             </div>
@@ -297,7 +296,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-indigo-500/20"
               >
                 <Calendar className="h-3.5 w-3.5 text-indigo-400" />
-                <span>Open Doodle Scheduler</span>
+                <span>External scheduling options</span>
               </button>
             </div>
 
@@ -328,11 +327,11 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   <div className="space-y-2.5 mb-8">
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>5 Tailored Job Dossiers / mo</span>
+                      <span>Application preparation and tracking (usage limits subject to plan configuration)</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>Instant ATS Match Scan & Score</span>
+                      <span>Resume-to-job keyword review (not an ATS score)</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -340,7 +339,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>10 AI Copilot Queries / mo</span>
+                      <span>AI Copilot preview (usage limits subject to plan configuration)</span>
                     </div>
                   </div>
                 </div>
@@ -359,14 +358,14 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 {/* Hand-drawn doodle pointer */}
                 <div className="absolute -top-10 -right-2 hidden lg:flex items-center gap-1 pointer-events-none">
                   <span className="text-[11px] font-bold text-amber-300 rotate-6 font-mono">
-                    High Conversion!
+                    Planned tier
                   </span>
                   <DoodleArrow className="w-8 h-8 text-amber-400 rotate-45" />
                 </div>
 
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white text-[10px] font-extrabold uppercase tracking-wider rounded-full shadow-md flex items-center gap-1">
                   <DoodleSparkle className="w-3 h-3 text-amber-300" />
-                  <span>Most Popular</span>
+                  <span>Planned Pro Tier</span>
                 </div>
 
                 <div>
@@ -391,7 +390,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   
                   <div className="mb-4">
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      Your 24/7 autonomous career agent tailored to your code.
+                      Application preparation tools with candidate review required.
                     </p>
                     <DoodleUnderline className="w-32 h-2 text-indigo-400/80 mt-1" />
                   </div>
@@ -399,23 +398,23 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   <div className="space-y-2.5 mb-8">
                     <div className="flex items-start gap-2.5 text-xs text-slate-200 font-medium">
                       <Check className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
-                      <span><strong>Unlimited</strong> AI Job Dossiers</span>
+                      <span>Expanded application preparation (limits to be finalized)</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-200">
                       <Check className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
-                      <span>Multi-Profile Ingestion (GitHub, LeetCode, X)</span>
+                      <span>Supported sources: GitHub, LeetCode, Substack, and portfolio</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-200">
                       <Check className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
-                      <span>Automated Follow-Up Email Sequences</span>
+                      <span>Recruiter follow-up templates and downloadable reminders</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-200">
                       <Check className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
-                      <span>Continuous 95%+ ATS Score Optimization</span>
+                      <span>Resume-to-job keyword review; no score or outcome guarantee</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-200">
                       <Check className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
-                      <span><strong>Unlimited</strong> AI Copilot Queries</span>
+                      <span>AI Copilot usage limits to be finalized</span>
                     </div>
                   </div>
                 </div>
@@ -481,19 +480,19 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>Offer Negotiation Game Theory AI</span>
+                      <span>Offer comparison and negotiation planning tools</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>Priority GPU Compute & Zero Queue</span>
+                      <span>Dedicated queue and priority compute are not currently available</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-amber-300 font-medium">
                       <Calendar className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span><strong>1-on-1 Advisory & Mocks via Doodle</strong></span>
+                      <span>External scheduling link only, if configured; no advisory service included</span>
                     </div>
                     <div className="flex items-start gap-2.5 text-xs text-slate-300">
                       <Check className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>Doodle Recruiter Availability Polls</span>
+                      <span>Create external Doodle poll links</span>
                     </div>
                   </div>
 
@@ -504,7 +503,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       onClick={() => setIsDoodleModalOpen(true)}
                       className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[10px] font-bold transition-colors"
                     >
-                      Book on Doodle
+                      Open external link
                     </button>
                   </div>
                 </div>
@@ -515,7 +514,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors flex items-center justify-center gap-2"
                   >
                     <Calendar className="h-3.5 w-3.5" />
-                    <span>Book 1-on-1 Doodle Session</span>
+                    <span>External scheduling options</span>
                   </button>
                 ) : (
                   <button
@@ -546,13 +545,13 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-white">Secured by Razorpay</span>
+                    <span className="font-semibold text-white">Payment status</span>
                     <span className="text-[10px] text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 font-mono">
-                      UPI • Cards • NetBanking • EMI
+                      Checkout disabled
                     </span>
                   </div>
                   <p className="text-slate-400 text-[11px] mt-0.5">
-                    Transparent self-serve billing with instant activation and cancellation anytime. Instant UPI and international card processing.
+                    Paid checkout is disabled. Prices and feature limits are previews only; no customer payment can be initiated.
                   </p>
                 </div>
               </div>
