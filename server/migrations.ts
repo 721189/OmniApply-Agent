@@ -370,6 +370,17 @@ export const MIGRATIONS: MigrationDefinition[] = [
       CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_idempotency
         ON background_jobs(user_id, idempotency_key)
         WHERE idempotency_key IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS background_workers (
+        worker_id VARCHAR(255) PRIMARY KEY,
+        hostname VARCHAR(255) NOT NULL,
+        process_id INTEGER NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        current_task_id VARCHAR(255),
+        last_job_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_background_workers_heartbeat
+        ON background_workers(heartbeat_at DESC);
     `,
     sqliteUp: [
       `CREATE TABLE IF NOT EXISTS background_jobs (
@@ -394,6 +405,16 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `CREATE INDEX IF NOT EXISTS idx_background_jobs_claim ON background_jobs(status, available_at, created_at)`,
       `CREATE INDEX IF NOT EXISTS idx_background_jobs_user_created ON background_jobs(user_id, created_at DESC)`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_idempotency ON background_jobs(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+      `CREATE TABLE IF NOT EXISTS background_workers (
+        worker_id TEXT PRIMARY KEY,
+        hostname TEXT NOT NULL,
+        process_id INTEGER NOT NULL,
+        started_at TEXT NOT NULL DEFAULT (datetime('now')),
+        heartbeat_at TEXT NOT NULL DEFAULT (datetime('now')),
+        current_task_id TEXT,
+        last_job_at TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_background_workers_heartbeat ON background_workers(heartbeat_at DESC)`,
     ],
   },
 ];
