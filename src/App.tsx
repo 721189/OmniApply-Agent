@@ -232,7 +232,6 @@ export default function App() {
       }
       const task = await waitForBackgroundTask(data.taskId, (next) => {
         setActiveTask(next);
-        if (next.status === 'running' || next.status === 'queued') fetchTelemetryTasks();
       });
       const analysis = task.result?.analysis;
       if (!analysis) throw new Error('The task completed without a candidate analysis result.');
