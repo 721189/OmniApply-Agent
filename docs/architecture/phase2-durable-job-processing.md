@@ -2,7 +2,7 @@
 
 **Branch:** `cto/durable-job-processing-phase2-2026-12-11`  
 **Base:** Phase 1 tenant-isolation branch  
-**Status:** Implementation and exact-head CI validation in progress.  
+**Status:** Automated engineering acceptance passed on implementation head `2c9c085f1654f2065d5cf2a2b87e5a9816c9e5c3`; staging worker recovery verification remains open.  
 **Delivery semantics:** At-least-once execution; not exactly-once.
 
 ## Problem being addressed
@@ -52,7 +52,7 @@ The API and every worker must use the same shared PostgreSQL `DATABASE_URL`. The
 - Worker start: `npm run worker`
 - Local TypeScript worker: `npm run worker:dev` (still requires shared PostgreSQL)
 - Poll interval: `JOB_POLL_INTERVAL_MS` (default 1000)
-- Lease duration: `JOB_LEASE_SECONDS` (default 90; supported range 15–900)
+- Lease duration: `JOB_LEASE_SECONDS` (default 90; worker-supported range 30–900 seconds)
 
 Embedded SQLite remains useful for local data development and tests, but the API rejects asynchronous job submissions when it is selected. Separate processes must not share the SQL.js in-memory connection.
 
@@ -68,12 +68,12 @@ Embedded SQLite remains useful for local data development and tests, but the API
 
 ## Acceptance evidence required
 
-- [ ] TypeScript validation, full SQLite test suite, and production build pass on the exact branch head.
-- [ ] PostgreSQL 16 migration and queue integration suite passes.
-- [ ] Concurrent claim test proves only one worker gets a given lease.
-- [ ] Retry delay, max attempts, dead-letter, owner-only replay, and stale-lease recovery tests pass.
-- [ ] API integration tests prove 202 enqueue, owner-scoped task status, and no SQLite fallback.
-- [ ] CodeQL passes on the exact branch head.
+- [x] TypeScript validation, full SQLite test suite, and production build pass on implementation head `2c9c085f1654f2065d5cf2a2b87e5a9816c9e5c3` (CI run `48703801874`: 25 test files / 124 tests passed, 2 files / 4 tests skipped).
+- [x] PostgreSQL 16 migration and queue integration suite passes (CI run `48703801874`: 10 test files / 41 tests passed).
+- [x] Concurrent claim test proves only one worker gets a given lease.
+- [x] Retry delay, max attempts, dead-letter, owner-only replay, worker liveness, and stale-lease recovery tests pass.
+- [x] API integration tests prove 202 enqueue, idempotency, owner-scoped task status/replay, and SQLite fail-closed behavior.
+- [x] CodeQL passes on implementation head `2c9c085f1654f2065d5cf2a2b87e5a9816c9e5c3` (run `48703801266`).
 - [ ] A staging worker process is deployed and restart/recovery is verified before production sign-off.
 
 ## Known release gates / limitations
