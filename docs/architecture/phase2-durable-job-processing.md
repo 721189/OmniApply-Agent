@@ -22,11 +22,12 @@ Profile analysis and application generation previously ran inside Express reques
 
 ## Persistence model
 
-Migration v8 creates `background_jobs` with:
+Migration v8 creates `background_jobs` and `background_workers` with:
 - task and owner foreign keys with cascade deletion;
 - constrained job type/status and bounded attempt count;
 - JSON payload, availability time, lease owner/time, heartbeat, last error;
 - completion/dead-letter timestamps;
+- worker hostname/process identity, active task marker, and heartbeat timestamps;
 - claim, owner-history, and owner-scoped idempotency indexes.
 
 The task row remains the account-visible status/result projection. Successful completion clears the original queue payload. Dead-lettered payloads are retained for owner-authorized replay and are removed by account deletion.
