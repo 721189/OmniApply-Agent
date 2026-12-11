@@ -1166,6 +1166,363 @@ export class SQLiteDatabase {
     await runSql('DELETE FROM agent_tasks WHERE user_id = ?;', [userId]);
   }
 
+  async enqueueBackgroundTask(
+    task: AgentTask,
+    payload: Record<string, unknown>,
+    maxAttempts: number = 3,
+    idempotencyKey?: string
+  ): Promise<string> {
+    if (!task?.taskId || !task.userId || !['profile_analysis', 'application_generation'].includes(task.type)) {
+      throw new Error('A valid owned background task is required.');
+    }
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+      throw new Error('maxAttempts must be between 1 and 10.');
+    }
+    await getDb();
+    const safeKey = idempotencyKey?.trim().slice(0, 255) || null;
+
+    if (pgPool) {
+      const client = await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        if (safeKey) {
+          const existing = await client.query(
+            'SELECT task_id FROM background_jobs WHERE user_id = $1 AND idempotency_key = $2 FOR UPDATE',
+            [task.userId, safeKey]
+          );
+          if (existing.rowCount) {
+            await client.query('COMMIT');
+            return existing.rows[0].task_id;
+          }
+        }
+        await client.query(
+          `INSERT INTO agent_tasks (task_id, user_id, type, status, data_json, created_at, completed_at)
+           VALUES ($1, $2, $3, 'queued', $4, $5, NULL)`,
+          [task.taskId, task.userId, task.type, JSON.stringify({ ...task, status: 'queued' }), task.createdAt]
+        );
+        await client.query(
+          `INSERT INTO background_jobs
+           (task_id, user_id, job_type, payload_json, status, max_attempts, idempotency_key)
+           VALUES ($1, $2, $3, $4, 'queued', $5, $6)`,
+          [task.taskId, task.userId, task.type, JSON.stringify(payload), maxAttempts, safeKey]
+        );
+        await client.query('COMMIT');
+        return task.taskId;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    dbInstance!.run('BEGIN IMMEDIATE');
+    try {
+      if (safeKey) {
+        const existing = dbInstance!.prepare(
+          'SELECT task_id FROM background_jobs WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+          [task.userId, safeKey]
+        );
+        const found = existing.step() ? String(existing.getAsObject().task_id) : null;
+        existing.free();
+        if (found) {
+          dbInstance!.run('COMMIT');
+          return found;
+        }
+      }
+      dbInstance!.run(
+        `INSERT INTO agent_tasks (task_id, user_id, type, status, data_json, created_at, completed_at)
+         VALUES (?, ?, ?, 'queued', ?, ?, NULL)`,
+        [task.taskId, task.userId, task.type, JSON.stringify({ ...task, status: 'queued' }), task.createdAt]
+      );
+      dbInstance!.run(
+        `INSERT INTO background_jobs
+         (task_id, user_id, job_type, payload_json, status, max_attempts, idempotency_key)
+         VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
+        [task.taskId, task.userId, task.type, JSON.stringify(payload), maxAttempts, safeKey]
+      );
+      dbInstance!.run('COMMIT');
+      persistDb();
+      return task.taskId;
+    } catch (error) {
+      dbInstance!.run('ROLLBACK');
+      persistDb();
+      throw error;
+    }
+  }
+
+  async claimBackgroundJob(workerId: string, leaseSeconds: number = 90): Promise<{
+    taskId: string; userId: string; jobType: AgentTask['type']; payload: Record<string, any>;
+    attemptCount: number; maxAttempts: number;
+  } | null> {
+    if (!workerId || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 900) {
+      throw new Error('A worker ID and lease between 15 and 900 seconds are required.');
+    }
+    await getDb();
+    if (pgPool) {
+      const client = await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const exhausted = await client.query(
+          `UPDATE background_jobs
+           SET status = 'dead_letter', last_error = 'Worker lease expired after maximum attempts',
+               locked_by = NULL, locked_at = NULL, heartbeat_at = NULL,
+               dead_lettered_at = NOW(), updated_at = NOW()
+           WHERE status = 'running' AND locked_at < NOW() - ($1 * INTERVAL '1 second')
+             AND attempt_count >= max_attempts
+           RETURNING task_id`,
+          [leaseSeconds]
+        );
+        for (const row of exhausted.rows) {
+          const taskResult = await client.query('SELECT data_json FROM agent_tasks WHERE task_id = $1 FOR UPDATE', [row.task_id]);
+          if (taskResult.rowCount) {
+            const task = JSON.parse(taskResult.rows[0].data_json) as AgentTask;
+            task.status = 'failed'; task.currentStage = 'Dead-lettered after repeated worker loss';
+            task.error = 'Task could not complete after repeated worker interruptions.';
+            task.completedAt = new Date().toISOString();
+            await client.query('UPDATE agent_tasks SET status = $1, data_json = $2, completed_at = NOW() WHERE task_id = $3',
+              ['failed', JSON.stringify(task), row.task_id]);
+          }
+        }
+        const claimed = await client.query(
+          `WITH candidate AS (
+             SELECT task_id FROM background_jobs
+             WHERE attempt_count < max_attempts
+               AND ((status = 'queued' AND available_at <= NOW())
+                 OR (status = 'running' AND locked_at < NOW() - ($2 * INTERVAL '1 second')))
+             ORDER BY available_at ASC, created_at ASC
+             FOR UPDATE SKIP LOCKED LIMIT 1
+           )
+           UPDATE background_jobs AS j
+           SET status = 'running', attempt_count = j.attempt_count + 1,
+               locked_by = $1, locked_at = NOW(), heartbeat_at = NOW(), updated_at = NOW()
+           FROM candidate WHERE j.task_id = candidate.task_id
+           RETURNING j.task_id, j.user_id, j.job_type, j.payload_json, j.attempt_count, j.max_attempts`,
+          [workerId, leaseSeconds]
+        );
+        if (!claimed.rowCount) { await client.query('COMMIT'); return null; }
+        const row = claimed.rows[0];
+        const taskResult = await client.query('SELECT data_json FROM agent_tasks WHERE task_id = $1 FOR UPDATE', [row.task_id]);
+        if (!taskResult.rowCount) throw new Error('Claimed queue record has no task record.');
+        const task = JSON.parse(taskResult.rows[0].data_json) as AgentTask;
+        task.status = 'running'; task.workerId = workerId;
+        task.currentStage = 'Background worker claimed task';
+        task.logs = [...(task.logs || []), {
+          timestamp: new Date().toISOString(), level: 'info', workerId,
+          stage: 'Worker claim', message: `Execution attempt ${row.attempt_count} started.`,
+        }].slice(-100);
+        await client.query('UPDATE agent_tasks SET status = $1, data_json = $2 WHERE task_id = $3',
+          ['running', JSON.stringify(task), row.task_id]);
+        await client.query('COMMIT');
+        return { taskId: row.task_id, userId: row.user_id, jobType: row.job_type,
+          payload: JSON.parse(row.payload_json), attemptCount: Number(row.attempt_count), maxAttempts: Number(row.max_attempts) };
+      } catch (error) {
+        await client.query('ROLLBACK'); throw error;
+      } finally { client.release(); }
+    }
+
+    dbInstance!.run('BEGIN IMMEDIATE');
+    try {
+      const expired = dbInstance!.prepare(
+        `SELECT task_id FROM background_jobs
+         WHERE status = 'running' AND julianday(locked_at) < julianday('now', ?)
+           AND attempt_count >= max_attempts`,
+        [`-${leaseSeconds} seconds`]
+      );
+      const expiredIds: string[] = [];
+      while (expired.step()) expiredIds.push(String(expired.getAsObject().task_id));
+      expired.free();
+      for (const taskId of expiredIds) {
+        dbInstance!.run(
+          `UPDATE background_jobs SET status='dead_letter', last_error=?, locked_by=NULL,
+           locked_at=NULL, heartbeat_at=NULL, dead_lettered_at=datetime('now'), updated_at=datetime('now')
+           WHERE task_id=?`,
+          ['Worker lease expired after maximum attempts', taskId]
+        );
+        const taskStmt = dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?', [taskId]);
+        if (taskStmt.step()) {
+          const task = JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;
+          task.status='failed'; task.currentStage='Dead-lettered after repeated worker loss';
+          task.error='Task could not complete after repeated worker interruptions.';
+          task.completedAt=new Date().toISOString();
+          dbInstance!.run("UPDATE agent_tasks SET status='failed', data_json=?, completed_at=datetime('now') WHERE task_id=?",
+            [JSON.stringify(task), taskId]);
+        }
+        taskStmt.free();
+      }
+      const stmt = dbInstance!.prepare(
+        `SELECT task_id, user_id, job_type, payload_json, attempt_count, max_attempts
+         FROM background_jobs WHERE attempt_count < max_attempts
+           AND ((status='queued' AND julianday(available_at) <= julianday('now'))
+             OR (status='running' AND julianday(locked_at) < julianday('now', ?)))
+         ORDER BY available_at ASC, created_at ASC LIMIT 1`,
+        [`-${leaseSeconds} seconds`]
+      );
+      if (!stmt.step()) { stmt.free(); dbInstance!.run('COMMIT'); return null; }
+      const row = stmt.getAsObject() as any; stmt.free();
+      dbInstance!.run(
+        "UPDATE background_jobs SET status='running', attempt_count=attempt_count+1, locked_by=?, locked_at=datetime('now'), heartbeat_at=datetime('now'), updated_at=datetime('now') WHERE task_id=?",
+        [workerId, row.task_id]
+      );
+      const taskStmt = dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?', [row.task_id]);
+      if (!taskStmt.step()) { taskStmt.free(); throw new Error('Claimed queue record has no task record.'); }
+      const task = JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask; taskStmt.free();
+      task.status='running'; task.workerId=workerId; task.currentStage='Background worker claimed task';
+      task.logs=[...(task.logs || []), { timestamp:new Date().toISOString(), level:'info', workerId,
+        stage:'Worker claim', message:`Execution attempt ${Number(row.attempt_count)+1} started.` }].slice(-100);
+      dbInstance!.run("UPDATE agent_tasks SET status='running', data_json=? WHERE task_id=?",
+        [JSON.stringify(task), row.task_id]);
+      dbInstance!.run('COMMIT'); persistDb();
+      return { taskId:String(row.task_id), userId:String(row.user_id), jobType:row.job_type,
+        payload:JSON.parse(String(row.payload_json)), attemptCount:Number(row.attempt_count)+1, maxAttempts:Number(row.max_attempts) };
+    } catch (error) { dbInstance!.run('ROLLBACK'); persistDb(); throw error; }
+  }
+
+  async heartbeatBackgroundJob(taskId: string, workerId: string, update?: {
+    progress?: number; stage?: string; log?: AgentTask['logs'][number];
+  }): Promise<boolean> {
+    await getDb();
+    if (pgPool) {
+      const client=await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const lock=await client.query(
+          "UPDATE background_jobs SET heartbeat_at=NOW(), locked_at=NOW(), updated_at=NOW() WHERE task_id=$1 AND status='running' AND locked_by=$2 RETURNING task_id",
+          [taskId,workerId]);
+        if (!lock.rowCount) { await client.query('ROLLBACK'); return false; }
+        if (update) {
+          const result=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
+          if (result.rowCount) {
+            const task=JSON.parse(result.rows[0].data_json) as AgentTask;
+            if (update.progress !== undefined) task.progress=Math.max(0,Math.min(99,update.progress));
+            if (update.stage) task.currentStage=update.stage;
+            if (update.log) task.logs=[...(task.logs||[]),update.log].slice(-100);
+            await client.query('UPDATE agent_tasks SET data_json=$1 WHERE task_id=$2',[JSON.stringify(task),taskId]);
+          }
+        }
+        await client.query('COMMIT'); return true;
+      } catch(error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    }
+    const lock=dbInstance!.prepare("SELECT task_id FROM background_jobs WHERE task_id=? AND status='running' AND locked_by=?",[taskId,workerId]);
+    const owns=lock.step(); lock.free(); if(!owns) return false;
+    dbInstance!.run("UPDATE background_jobs SET heartbeat_at=datetime('now'), locked_at=datetime('now'), updated_at=datetime('now') WHERE task_id=? AND locked_by=?",[taskId,workerId]);
+    if(update) {
+      const result=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
+      if(result.step()) {
+        const task=JSON.parse(String(result.getAsObject().data_json)) as AgentTask; result.free();
+        if(update.progress!==undefined) task.progress=Math.max(0,Math.min(99,update.progress));
+        if(update.stage) task.currentStage=update.stage;
+        if(update.log) task.logs=[...(task.logs||[]),update.log].slice(-100);
+        dbInstance!.run('UPDATE agent_tasks SET data_json=? WHERE task_id=?',[JSON.stringify(task),taskId]);
+      } else result.free();
+    }
+    persistDb(); return true;
+  }
+
+  async completeBackgroundJob(taskId: string, workerId: string, resultValue: unknown): Promise<boolean> {
+    await getDb();
+    if (pgPool) {
+      const client=await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const owned=await client.query("SELECT task_id FROM background_jobs WHERE task_id=$1 AND status='running' AND locked_by=$2 FOR UPDATE",[taskId,workerId]);
+        if(!owned.rowCount){await client.query('ROLLBACK');return false;}
+        const taskResult=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
+        if(!taskResult.rowCount) throw new Error('Background task record missing.');
+        const task=JSON.parse(taskResult.rows[0].data_json) as AgentTask;
+        task.status='completed'; task.progress=100; task.currentStage='Completed';
+        task.completedAt=new Date().toISOString(); task.result=resultValue; task.error=undefined;
+        await client.query("UPDATE agent_tasks SET status='completed',data_json=$1,completed_at=NOW() WHERE task_id=$2",[JSON.stringify(task),taskId]);
+        await client.query("UPDATE background_jobs SET status='completed',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=NOW(),updated_at=NOW() WHERE task_id=$1",[taskId]);
+        await client.query('COMMIT'); return true;
+      } catch(error){await client.query('ROLLBACK');throw error;} finally{client.release();}
+    }
+    dbInstance!.run('BEGIN IMMEDIATE');
+    try {
+      const owned=dbInstance!.prepare("SELECT task_id FROM background_jobs WHERE task_id=? AND status='running' AND locked_by=?",[taskId,workerId]);
+      const ok=owned.step(); owned.free(); if(!ok){dbInstance!.run('ROLLBACK');return false;}
+      const row=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
+      if(!row.step()){row.free();throw new Error('Background task record missing.');}
+      const task=JSON.parse(String(row.getAsObject().data_json)) as AgentTask;row.free();
+      task.status='completed';task.progress=100;task.currentStage='Completed';task.completedAt=new Date().toISOString();task.result=resultValue;task.error=undefined;
+      dbInstance!.run("UPDATE agent_tasks SET status='completed',data_json=?,completed_at=datetime('now') WHERE task_id=?",[JSON.stringify(task),taskId]);
+      dbInstance!.run("UPDATE background_jobs SET status='completed',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=datetime('now'),updated_at=datetime('now') WHERE task_id=?",[taskId]);
+      dbInstance!.run('COMMIT');persistDb();return true;
+    }catch(error){dbInstance!.run('ROLLBACK');persistDb();throw error;}
+  }
+
+  async failBackgroundJob(taskId: string, workerId: string, retryDelaySeconds: number): Promise<'retrying' | 'dead_letter' | 'lease_lost'> {
+    await getDb();
+    const safeDelay=Math.max(1,Math.min(3600,Math.floor(retryDelaySeconds)));
+    if (pgPool) {
+      const client=await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const result=await client.query(
+          "SELECT attempt_count,max_attempts FROM background_jobs WHERE task_id=$1 AND status='running' AND locked_by=$2 FOR UPDATE",
+          [taskId,workerId]);
+        if(!result.rowCount){await client.query('ROLLBACK');return 'lease_lost';}
+        const {attempt_count,max_attempts}=result.rows[0];
+        const retry=Number(attempt_count)<Number(max_attempts);
+        await client.query(
+          `UPDATE background_jobs SET status=$1,available_at=NOW()+($2 * INTERVAL '1 second'),
+           locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,last_error=$3,
+           dead_lettered_at=CASE WHEN $1='dead_letter' THEN NOW() ELSE NULL END,updated_at=NOW()
+           WHERE task_id=$4`,
+          [retry?'queued':'dead_letter',retry?safeDelay:0,'Background task execution failed.',taskId]);
+        const taskResult=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
+        if(taskResult.rowCount){
+          const task=JSON.parse(taskResult.rows[0].data_json) as AgentTask;
+          task.status=retry?'queued':'failed';task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
+          task.error=retry?'Temporary processing failure; retry scheduled.':'Task failed after maximum retry attempts.';
+          task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error',workerId,stage:'Worker failure',
+            message:retry?'Attempt failed; a retry has been scheduled.':'Maximum attempts exhausted; task moved to dead letter.'}].slice(-100);
+          if(!retry) task.completedAt=new Date().toISOString();
+          await client.query('UPDATE agent_tasks SET status=$1,data_json=$2,completed_at=$3 WHERE task_id=$4',
+            [task.status,JSON.stringify(task),retry?null:new Date().toISOString(),taskId]);
+        }
+        await client.query('COMMIT');return retry?'retrying':'dead_letter';
+      }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+    }
+    dbInstance!.run('BEGIN IMMEDIATE');
+    try {
+      const result=dbInstance!.prepare("SELECT attempt_count,max_attempts FROM background_jobs WHERE task_id=? AND status='running' AND locked_by=?",[taskId,workerId]);
+      if(!result.step()){result.free();dbInstance!.run('ROLLBACK');return 'lease_lost';}
+      const row=result.getAsObject() as any;result.free();const retry=Number(row.attempt_count)<Number(row.max_attempts);
+      const delay=new Date(Date.now()+ (retry?safeDelay:0)*1000).toISOString();
+      dbInstance!.run(`UPDATE background_jobs SET status=?,available_at=?,locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,last_error=?,
+        dead_lettered_at=?,updated_at=datetime('now') WHERE task_id=?`,
+        [retry?'queued':'dead_letter',delay,'Background task execution failed.',retry?null:new Date().toISOString(),taskId]);
+      const taskStmt=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
+      if(taskStmt.step()){
+        const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
+        task.status=retry?'queued':'failed';task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
+        task.error=retry?'Temporary processing failure; retry scheduled.':'Task failed after maximum retry attempts.';
+        task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error',workerId,stage:'Worker failure',
+          message:retry?'Attempt failed; a retry has been scheduled.':'Maximum attempts exhausted; task moved to dead letter.'}].slice(-100);
+        if(!retry)task.completedAt=new Date().toISOString();
+        dbInstance!.run('UPDATE agent_tasks SET status=?,data_json=?,completed_at=? WHERE task_id=?',
+          [task.status,JSON.stringify(task),retry?null:task.completedAt,taskId]);
+      }else taskStmt.free();
+      dbInstance!.run('COMMIT');persistDb();return retry?'retrying':'dead_letter';
+    }catch(error){dbInstance!.run('ROLLBACK');persistDb();throw error;}
+  }
+
+  async getBackgroundJobStats(): Promise<{ queued: number; running: number; completed: number; deadLetter: number }> {
+    await getDb();
+    if(pgPool){
+      const result=await pgPool.query("SELECT status,COUNT(*)::int AS count FROM background_jobs GROUP BY status");
+      const counts: any={queued:0,running:0,completed:0,dead_letter:0};
+      for(const row of result.rows)counts[row.status]=Number(row.count);
+      return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter};
+    }
+    const result=dbInstance!.prepare('SELECT status,COUNT(*) AS count FROM background_jobs GROUP BY status');
+    const counts: any={queued:0,running:0,completed:0,dead_letter:0};
+    while(result.step()){const row=result.getAsObject();counts[String(row.status)]=Number(row.count);}
+    result.free();return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter};
+  }
+
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
     const rows = await allSql<any>(
       'SELECT * FROM chat_messages WHERE user_id = ? ORDER BY timestamp ASC;',
