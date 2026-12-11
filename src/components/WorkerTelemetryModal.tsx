@@ -135,7 +135,7 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
                     </div>
                   </div>
 
-                  {task.status === 'failed' && (
+                  {task.status === 'failed' && task.retryable && (
                     <div className="flex justify-end">
                       <button
                         onClick={() => onRetryTask(task.taskId)}
