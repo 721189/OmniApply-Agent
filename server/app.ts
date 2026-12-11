@@ -2,8 +2,6 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import { db } from './db';
-import { analyzeCandidateProfiles } from './services/analyzer';
-import { generateApplicationPackage } from './services/appGenerator';
 import { scrapeGitHubProfile, scrapeLeetCodeProfile, scrapeSubstackProfile } from './services/scrapers';
 import { generateTailoredResumePackage, buildLatexResumeDocument } from './services/resumeGenerator';
 import { generateFollowUpSequence, generateIcsCalendarFile } from './services/followupGenerator';
@@ -573,23 +571,21 @@ export async function createApp() {
 
   // --- 3. Profile Ingestion & Deep Analysis Routes ---
   app.post('/api/analyze-profiles', async (req: Request, res: Response) => {
-    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
-
-      const { urls: requestedUrls, userName } = req.body as { urls?: ProfileUrls; userName?: string };
-      const urls = (requestedUrls && typeof requestedUrls === 'object' ? requestedUrls : {}) as ProfileUrls;
-      const hasCandidateInput = [
-        urls.linkedin,
-        urls.github,
-        urls.leetcode,
-        urls.substack,
-        urls.twitter,
-        urls.portfolio,
-        urls.resumeText,
-      ].some((value) => typeof value === 'string' && value.trim().length > 0);
-
+      const body = req.body || {};
+      const requested = body.urls && typeof body.urls === 'object' && !Array.isArray(body.urls) ? body.urls : {};
+      const urls: ProfileUrls = {
+        linkedin: typeof requested.linkedin === 'string' ? requested.linkedin.trim().slice(0, 2048) : '',
+        github: typeof requested.github === 'string' ? requested.github.trim().slice(0, 2048) : '',
+        leetcode: typeof requested.leetcode === 'string' ? requested.leetcode.trim().slice(0, 2048) : '',
+        substack: typeof requested.substack === 'string' ? requested.substack.trim().slice(0, 2048) : '',
+        twitter: typeof requested.twitter === 'string' ? requested.twitter.trim().slice(0, 2048) : '',
+        portfolio: typeof requested.portfolio === 'string' ? requested.portfolio.trim().slice(0, 2048) : '',
+        resumeText: typeof requested.resumeText === 'string' ? requested.resumeText.slice(0, 20000) : '',
+      };
+      const hasCandidateInput = Object.values(urls).some((value) => typeof value === 'string' && value.trim().length > 0);
       if (!hasCandidateInput) {
         return res.status(400).json({
           error: 'Provide at least one profile URL or resume/background text before analysis.',
@@ -597,71 +593,31 @@ export async function createApp() {
         });
       }
 
-      const name = typeof userName === 'string' && userName.trim()
-        ? userName.trim().slice(0, 120)
-        : user.name || 'Candidate';
-
-      const taskId = `task-analysis-${randomUUID()}`;
-      const workerId = `request-${randomUUID()}`;
-      const task: AgentTask = {
-        taskId,
-        userId: user.id,
-        type: 'profile_analysis',
-        status: 'running',
-        progress: 10,
-        currentStage: 'Initializing Multi-Platform Scraping Agent',
-        workerId,
-        createdAt: new Date().toISOString(),
-        logs: [
-          {
-            timestamp: new Date().toISOString(),
-            level: 'info',
-            message: `Request-bound profile analysis started; no durable background queue is active.`,
-            workerId,
-            stage: 'Task Queued',
-          },
-        ],
-      };
-      taskForFailure = task;
-      await db.saveTask(task);
-
-      const analysis = await analyzeCandidateProfiles(
-        urls,
-        name,
-        async (progress, stage, log) => {
-          task.progress = progress;
-          task.currentStage = stage;
-          task.logs.push(log);
-          await db.saveTask(task);
-        }
-      );
-
-      analysis.userId = user.id;
-      await db.saveAnalysis(analysis);
-      await db.logActivity(analysis.userId, 'Generated Candidate Analysis', 'profile', `Analyzed profiles for ${analysis.fullName}`);
-
-      task.status = 'completed';
-      task.progress = 100;
-      task.completedAt = new Date().toISOString();
-      task.result = analysis;
-      await db.saveTask(task);
-
-      res.json({ success: true, taskId, analysis });
-    } catch (err: any) {
-      if (taskForFailure) {
-        taskForFailure.status = 'failed';
-        taskForFailure.currentStage = 'Failed';
-        taskForFailure.error = 'Profile analysis failed. Please retry.';
-        taskForFailure.completedAt = new Date().toISOString();
-        try {
-          await db.saveTask(taskForFailure);
-        } catch (persistError) {
-          console.error('Failed to persist profile-analysis failure state:', persistError);
-        }
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
       }
-      console.error('Error analyzing candidate profiles:', err);
-      res.status(500).json({
-        error: 'Profile analysis failed. Please try again.',
+
+      const userName = typeof body.userName === 'string' && body.userName.trim()
+        ? body.userName.trim().slice(0, 120)
+        : user.name || 'Candidate';
+      const now = new Date().toISOString();
+      const taskId = `task-analysis-${randomUUID()}`;
+      const task: AgentTask = {
+        taskId, userId: user.id, type: 'profile_analysis', status: 'queued',
+        progress: 0, currentStage: 'Waiting for an available worker',
+        workerId: 'pending', createdAt: now, logs: [{
+          timestamp: now, level: 'info', workerId: 'pending',
+          stage: 'Queue', message: 'Task accepted into the durable background queue.',
+        }],
+      };
+      const queuedTaskId = await db.enqueueBackgroundTask(
+        task, { urls, userName }, 3, req.get('idempotency-key') || undefined
+      );
+      return res.status(202).json({ success: true, taskId: queuedTaskId, status: 'queued' });
+    } catch (err: any) {
+      console.error('Could not enqueue profile analysis:', err?.message || 'unknown error');
+      return res.status(503).json({
+        error: 'Background processing is temporarily unavailable. Please retry.',
         requestId: (req as any).id,
       });
     }
@@ -676,138 +632,59 @@ export async function createApp() {
 
   // --- 4. Application Package Generation Routes ---
   app.post('/api/generate-application', async (req: Request, res: Response) => {
-    let taskForFailure: AgentTask | undefined;
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
-
-      const {
-        jobTitle,
-        companyName,
-        targetPlatform,
-        jobDescription,
-        salaryExpectation,
-        noticePeriod,
-        saveImmediately,
-      } = req.body as {
-        jobTitle: string;
-        companyName: string;
-        targetPlatform: PlatformType;
-        jobDescription: string;
-        salaryExpectation?: string;
-        noticePeriod?: string;
-        saveImmediately?: boolean;
-      };
-
-      if (
-        typeof jobTitle !== 'string' || !jobTitle.trim() ||
-        typeof companyName !== 'string' || !companyName.trim()
-      ) {
-        return res.status(400).json({ error: 'Job title and Company name are required' });
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
       }
 
-      const safeJobTitle = jobTitle.trim().slice(0, 200);
-      const safeCompanyName = companyName.trim().slice(0, 200);
-      const safeJobDescription = typeof jobDescription === 'string' ? jobDescription.slice(0, 50000) : '';
-      const supportedPlatforms: PlatformType[] = ['wellfound', 'linkedin', 'internshala', 'greenhouse', 'lever', 'general'];
-      const safeTargetPlatform = supportedPlatforms.includes(targetPlatform) ? targetPlatform : 'wellfound';
-
-      const userId = user.id;
-
-      const candidate = await db.getAnalysis(userId);
+      const body = req.body || {};
+      const { jobTitle, companyName } = body;
+      if (typeof jobTitle !== 'string' || !jobTitle.trim() ||
+          typeof companyName !== 'string' || !companyName.trim()) {
+        return res.status(400).json({ error: 'Job title and Company name are required' });
+      }
+      const candidate = await db.getAnalysis(user.id);
       if (!candidate) {
         return res.status(409).json({
           error: 'Complete your career profile analysis before generating a job-specific application.',
         });
       }
 
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
+      }
+
+      const safeJobTitle = jobTitle.trim().slice(0, 200);
+      const safeCompanyName = companyName.trim().slice(0, 200);
+      const safeJobDescription = typeof body.jobDescription === 'string' ? body.jobDescription.slice(0, 50000) : '';
+      const supportedPlatforms: PlatformType[] = ['wellfound', 'linkedin', 'internshala', 'greenhouse', 'lever', 'general'];
+      const safeTargetPlatform = supportedPlatforms.includes(body.targetPlatform) ? body.targetPlatform : 'wellfound';
+      const now = new Date().toISOString();
       const taskId = `task-appgen-${randomUUID()}`;
-      const workerId = `request-${randomUUID()}`;
       const task: AgentTask = {
-        taskId,
-        userId,
-        type: 'application_generation',
-        status: 'running',
-        progress: 15,
-        currentStage: `Tailoring Application Package for ${safeTargetPlatform.toUpperCase()}`,
-        workerId,
-        createdAt: new Date().toISOString(),
-        logs: [
-          {
-            timestamp: new Date().toISOString(),
-            level: 'info',
-            message: `Request-bound application generation started for ${safeCompanyName} (${safeJobTitle}).`,
-            workerId,
-            stage: 'Job Ingestion',
-          },
-        ],
+        taskId, userId: user.id, type: 'application_generation', status: 'queued',
+        progress: 0, currentStage: 'Waiting for an available worker',
+        workerId: 'pending', createdAt: now, logs: [{
+          timestamp: now, level: 'info', workerId: 'pending',
+          stage: 'Queue', message: `Application generation accepted for ${safeCompanyName}.`,
+        }],
       };
-      taskForFailure = task;
-      await db.saveTask(task);
-
-      const applicationPackage = await generateApplicationPackage(
-        candidate,
-        safeJobTitle,
-        safeCompanyName,
-        safeTargetPlatform,
-        safeJobDescription,
-        salaryExpectation,
-        noticePeriod,
-        async (progress, stage, log) => {
-          task.progress = progress;
-          task.currentStage = stage;
-          task.logs.push(log);
-          await db.saveTask(task);
-        }
-      );
-
-      const jobId = `job-${randomUUID()}`;
-      const jobApplication: JobApplication = {
-        id: jobId,
-        userId,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+      const queuedTaskId = await db.enqueueBackgroundTask(task, {
         jobTitle: safeJobTitle,
         companyName: safeCompanyName,
         targetPlatform: safeTargetPlatform,
         jobDescription: safeJobDescription,
-        salaryExpectation,
-        noticePeriod,
-        status: 'prepared',
-        applicationPackage,
-      };
-
-      if (saveImmediately !== false) {
-        await db.saveJob(jobApplication);
-      }
-
-      task.status = 'completed';
-      task.progress = 100;
-      task.completedAt = new Date().toISOString();
-      task.result = applicationPackage;
-      await db.saveTask(task);
-
-      res.json({
-        success: true,
-        taskId,
-        jobApplication,
-        applicationPackage,
-      });
+        salaryExpectation: typeof body.salaryExpectation === 'string' ? body.salaryExpectation.slice(0, 200) : undefined,
+        noticePeriod: typeof body.noticePeriod === 'string' ? body.noticePeriod.slice(0, 200) : undefined,
+        saveImmediately: body.saveImmediately !== false,
+      }, 3, req.get('idempotency-key') || undefined);
+      return res.status(202).json({ success: true, taskId: queuedTaskId, status: 'queued' });
     } catch (err: any) {
-      if (taskForFailure) {
-        taskForFailure.status = 'failed';
-        taskForFailure.currentStage = 'Failed';
-        taskForFailure.error = 'Application generation failed. Please retry.';
-        taskForFailure.completedAt = new Date().toISOString();
-        try {
-          await db.saveTask(taskForFailure);
-        } catch (persistError) {
-          console.error('Failed to persist application-generation failure state:', persistError);
-        }
-      }
-      console.error('Error generating application package:', err);
-      res.status(500).json({
-        error: 'Application generation failed. Please try again.',
+      console.error('Could not enqueue application generation:', err?.message || 'unknown error');
+      return res.status(503).json({
+        error: 'Background processing is temporarily unavailable. Please retry.',
         requestId: (req as any).id,
       });
     }
@@ -1146,6 +1023,19 @@ Guidelines:
     res.json({ task });
   });
 
+  app.post('/api/tasks/:id/retry', async (req: Request, res: Response) => {
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const replayed = await db.replayDeadLetterBackgroundJob(req.params.id, user.id);
+      if (!replayed) return res.status(409).json({ error: 'Only your dead-lettered tasks can be replayed.' });
+      return res.status(202).json({ success: true, taskId: req.params.id, status: 'queued' });
+    } catch (error: any) {
+      console.error('Could not replay background task:', error?.message || 'unknown error');
+      return res.status(503).json({ error: 'Task replay is temporarily unavailable.' });
+    }
+  });
+
   // --- Observability & System Metrics Endpoint ---
   app.get('/api/metrics', async (req: Request, res: Response) => {
     if (!matchesConfiguredSecret(req.get('x-metrics-key'), process.env.METRICS_API_KEY)) {
@@ -1154,6 +1044,7 @@ Guidelines:
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
     const tasks = await db.getAllTasksForMetrics();
+    const backgroundJobs = await db.getBackgroundJobStats();
     const activeTasks = tasks.filter(t => t.status === 'running' || t.status === 'queued').length;
 
     res.json({
@@ -1175,6 +1066,7 @@ Guidelines:
         activeTasks,
         completedTasks: tasks.filter(t => t.status === 'completed').length,
         failedTasks: tasks.filter(t => t.status === 'failed').length,
+        durable: backgroundJobs,
       },
       rateLimiter: {
         redisDistributed: !!(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN),

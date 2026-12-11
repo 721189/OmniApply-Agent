@@ -1,19 +1,22 @@
 import React from 'react';
-import { RefreshCw, Terminal, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { RefreshCw, Terminal, AlertTriangle, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
 import { AgentTask } from '../types';
 
 interface WorkerTelemetryModalProps {
   tasks: AgentTask[];
   onRefreshTasks: () => void;
+  onRetryTask: (taskId: string) => void;
 }
 
 export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
   tasks,
   onRefreshTasks,
+  onRetryTask,
 }) => {
   const completedCount = tasks.filter((task) => task.status === 'completed').length;
   const failedCount = tasks.filter((task) => task.status === 'failed').length;
   const runningCount = tasks.filter((task) => task.status === 'running').length;
+  const queuedCount = tasks.filter((task) => task.status === 'queued').length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -22,15 +25,15 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                Request-bound processing
+                Durable PostgreSQL queue
               </span>
-              <span className="text-xs text-slate-400">On-demand task records</span>
+              <span className="text-xs text-slate-400">Independent worker execution</span>
             </div>
             <h1 className="text-2xl font-black text-white tracking-tight">
               Task Activity & Processing History
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Stored task records and request logs. Refresh to retrieve the latest saved state; this is not a live worker monitor.
+              Tasks are persisted in PostgreSQL. Workers claim leased jobs, heartbeat during execution, retry failures, and dead-letter exhausted tasks.
             </p>
           </div>
 
@@ -43,7 +46,7 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
           </button>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="mt-6 grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
             <span className="text-xs font-bold text-slate-300">Stored Tasks</span>
             <div className="text-2xl font-black text-white mt-2">{tasks.length}</div>
@@ -62,14 +65,19 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
           <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
             <span className="text-xs font-bold text-slate-300">Running</span>
             <div className="text-2xl font-black text-amber-300 mt-2">{runningCount}</div>
-            <span className="text-[11px] text-slate-400">May include interrupted requests</span>
+            <span className="text-[11px] text-slate-400">Leased worker jobs</span>
+          </div>
+          <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
+            <span className="text-xs font-bold text-slate-300">Queued</span>
+            <div className="text-2xl font-black text-sky-300 mt-2">{queuedCount}</div>
+            <span className="text-[11px] text-slate-400">Waiting for a worker</span>
           </div>
         </div>
 
-        <div className="mt-5 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3">
+        <div className="mt-5 p-4 rounded-2xl bg-slate-800/70 border border-slate-700 flex items-start gap-3">
           <AlertTriangle className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
-          <div className="text-xs text-amber-100/90 leading-relaxed">
-            <strong className="text-amber-200">Operational limitation:</strong> profile analysis and application generation currently run inside the API request. A durable background queue, independent worker pool, automatic retry/dead-letter handling, and stale-task recovery are not yet implemented. Do not interpret these records as a worker SLA.
+          <div className="text-xs text-slate-300 leading-relaxed">
+            <strong className="text-white">Operational note:</strong> the API and worker must share the same PostgreSQL database. Execution is at-least-once, not exactly-once; handlers use idempotent persistence to make crash recovery safer. This telemetry is operational visibility, not an uptime or completion-time SLA.
           </div>
         </div>
       </div>
@@ -126,6 +134,18 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
                       <div className="bg-indigo-500 h-full rounded-full" style={{ width: String(Math.max(0, Math.min(100, task.progress || 0))) + '%' }} />
                     </div>
                   </div>
+
+                  {task.status === 'failed' && task.retryable && (
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => onRetryTask(task.taskId)}
+                        className="px-3 py-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs font-bold flex items-center gap-2"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Replay task
+                      </button>
+                    </div>
+                  )}
 
                   {task.error && (
                     <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2">

@@ -412,6 +412,7 @@ export interface AgentTask {
   logs: AgentTaskLog[];
   result?: any;
   error?: string;
+  retryable?: boolean;
 }
 
 export interface ChatMessage {
