@@ -1260,7 +1260,7 @@ export class SQLiteDatabase {
 
   async claimBackgroundJob(workerId: string, leaseSeconds: number = 90): Promise<{
     taskId: string; userId: string; jobType: AgentTask['type']; payload: Record<string, any>;
-    attemptCount: number; maxAttempts: number;
+    attemptCount: number; maxAttempts: number; workerId: string;
   } | null> {
     if (!workerId || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 900) {
       throw new Error('A worker ID and lease between 15 and 900 seconds are required.');
@@ -1322,7 +1322,7 @@ export class SQLiteDatabase {
           ['running', JSON.stringify(task), row.task_id]);
         await client.query('COMMIT');
         return { taskId: row.task_id, userId: row.user_id, jobType: row.job_type,
-          payload: JSON.parse(row.payload_json), attemptCount: Number(row.attempt_count), maxAttempts: Number(row.max_attempts) };
+          payload: JSON.parse(row.payload_json), attemptCount: Number(row.attempt_count), maxAttempts: Number(row.max_attempts), workerId };
       } catch (error) {
         await client.query('ROLLBACK'); throw error;
       } finally { client.release(); }
@@ -1381,7 +1381,7 @@ export class SQLiteDatabase {
         [JSON.stringify(task), row.task_id]);
       dbInstance!.run('COMMIT'); persistDb();
       return { taskId:String(row.task_id), userId:String(row.user_id), jobType:row.job_type,
-        payload:JSON.parse(String(row.payload_json)), attemptCount:Number(row.attempt_count)+1, maxAttempts:Number(row.max_attempts) };
+        payload:JSON.parse(String(row.payload_json)), attemptCount:Number(row.attempt_count)+1, maxAttempts:Number(row.max_attempts), workerId };
     } catch (error) { dbInstance!.run('ROLLBACK'); persistDb(); throw error; }
   }
 
