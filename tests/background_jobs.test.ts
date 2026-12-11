@@ -95,8 +95,10 @@ describe('Durable background job queue', () => {
     expect(second?.attemptCount).toBe(2);
     expect(await db.failBackgroundJob(task.taskId, second!.workerId, 1)).toBe('dead_letter');
     expect((await db.getTaskForUser(task.taskId, userId))?.status).toBe('failed');
+    expect((await db.getTaskForUser(task.taskId, userId))?.retryable).toBe(true);
 
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, userId)).toBe(true);
+    expect((await db.getTaskForUser(task.taskId, userId))?.retryable).toBe(false);
     const replay = await db.claimBackgroundJob(`replay-worker-${randomUUID()}`, 30);
     expect(replay?.taskId).toBe(task.taskId);
     expect(replay?.attemptCount).toBe(1);
