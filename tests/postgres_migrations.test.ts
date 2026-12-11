@@ -29,9 +29,15 @@ postgresDescribe('PostgreSQL migration and tenant-isolation integration', () => 
     const applied = await pool.query(
       'SELECT version, name FROM schema_migrations ORDER BY version ASC'
     );
-    expect(applied.rows.length).toBeGreaterThanOrEqual(7);
+    expect(applied.rows.length).toBeGreaterThanOrEqual(8);
     expect(new Set(applied.rows.map((row) => Number(row.version))).size).toBe(applied.rows.length);
     expect(applied.rows.some((row) => Number(row.version) === 7 && row.name === '007_task_owner_isolation')).toBe(true);
+    expect(applied.rows.some((row) => Number(row.version) === 8 && row.name === '008_durable_background_jobs')).toBe(true);
+
+    const queueTable = await pool.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'background_jobs'"
+    );
+    expect(queueTable.rowCount).toBe(1);
 
     const taskColumn = await pool.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'agent_tasks' AND column_name = 'user_id'"
