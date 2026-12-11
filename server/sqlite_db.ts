@@ -1208,8 +1208,15 @@ export class SQLiteDatabase {
         );
         await client.query('COMMIT');
         return task.taskId;
-      } catch (error) {
+      } catch (error: any) {
         await client.query('ROLLBACK');
+        if (safeKey && error?.code === '23505') {
+          const existing = await pgPool.query(
+            'SELECT task_id FROM background_jobs WHERE user_id = $1 AND idempotency_key = $2',
+            [task.userId, safeKey]
+          );
+          if (existing.rowCount) return existing.rows[0].task_id;
+        }
         throw error;
       } finally {
         client.release();
@@ -1434,7 +1441,7 @@ export class SQLiteDatabase {
         task.status='completed'; task.progress=100; task.currentStage='Completed';
         task.completedAt=new Date().toISOString(); task.result=resultValue; task.error=undefined;
         await client.query("UPDATE agent_tasks SET status='completed',data_json=$1,completed_at=NOW() WHERE task_id=$2",[JSON.stringify(task),taskId]);
-        await client.query("UPDATE background_jobs SET status='completed',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=NOW(),updated_at=NOW() WHERE task_id=$1",[taskId]);
+        await client.query("UPDATE background_jobs SET status='completed',payload_json='{}',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=NOW(),updated_at=NOW() WHERE task_id=$1",[taskId]);
         await client.query('COMMIT'); return true;
       } catch(error){await client.query('ROLLBACK');throw error;} finally{client.release();}
     }
@@ -1447,7 +1454,7 @@ export class SQLiteDatabase {
       const task=JSON.parse(String(row.getAsObject().data_json)) as AgentTask;row.free();
       task.status='completed';task.progress=100;task.currentStage='Completed';task.completedAt=new Date().toISOString();task.result=resultValue;task.error=undefined;
       dbInstance!.run("UPDATE agent_tasks SET status='completed',data_json=?,completed_at=datetime('now') WHERE task_id=?",[JSON.stringify(task),taskId]);
-      dbInstance!.run("UPDATE background_jobs SET status='completed',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=datetime('now'),updated_at=datetime('now') WHERE task_id=?",[taskId]);
+      dbInstance!.run("UPDATE background_jobs SET status='completed',payload_json='{}',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=datetime('now'),updated_at=datetime('now') WHERE task_id=?",[taskId]);
       dbInstance!.run('COMMIT');persistDb();return true;
     }catch(error){dbInstance!.run('ROLLBACK');persistDb();throw error;}
   }
@@ -1507,6 +1514,52 @@ export class SQLiteDatabase {
       }else taskStmt.free();
       dbInstance!.run('COMMIT');persistDb();return retry?'retrying':'dead_letter';
     }catch(error){dbInstance!.run('ROLLBACK');persistDb();throw error;}
+  }
+
+  async replayDeadLetterBackgroundJob(taskId: string, userId: string): Promise<boolean> {
+    await getDb();
+    if (pgPool) {
+      const client = await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        const updated = await client.query(
+          `UPDATE background_jobs SET status='queued', attempt_count=0, available_at=NOW(),
+             locked_by=NULL, locked_at=NULL, heartbeat_at=NULL, last_error=NULL,
+             dead_lettered_at=NULL, updated_at=NOW()
+           WHERE task_id=$1 AND user_id=$2 AND status='dead_letter' RETURNING task_id`,
+          [taskId, userId]
+        );
+        if (!updated.rowCount) { await client.query('ROLLBACK'); return false; }
+        const taskResult = await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE', [taskId]);
+        if (!taskResult.rowCount) throw new Error('Background task record missing.');
+        const task = JSON.parse(taskResult.rows[0].data_json) as AgentTask;
+        task.status='queued'; task.progress=0; task.currentStage='Manually requeued';
+        task.workerId='pending'; task.completedAt=undefined; task.error=undefined; task.result=undefined;
+        task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
+          stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
+        await client.query("UPDATE agent_tasks SET status='queued',data_json=?,completed_at=NULL WHERE task_id=$1",
+          [JSON.stringify(task), taskId]);
+        await client.query('COMMIT'); return true;
+      } catch(error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    }
+    dbInstance!.run('BEGIN IMMEDIATE');
+    try {
+      const updated=dbInstance!.prepare("SELECT task_id FROM background_jobs WHERE task_id=? AND user_id=? AND status='dead_letter'",[taskId,userId]);
+      const exists=updated.step();updated.free();if(!exists){dbInstance!.run('ROLLBACK');return false;}
+      dbInstance!.run(`UPDATE background_jobs SET status='queued',attempt_count=0,available_at=datetime('now'),
+        locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,last_error=NULL,dead_lettered_at=NULL,updated_at=datetime('now')
+        WHERE task_id=? AND user_id=? AND status='dead_letter'`,[taskId,userId]);
+      const taskStmt=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
+      if(!taskStmt.step()){taskStmt.free();throw new Error('Background task record missing.');}
+      const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
+      task.status='queued';task.progress=0;task.currentStage='Manually requeued';task.workerId='pending';
+      task.completedAt=undefined;task.error=undefined;task.result=undefined;
+      task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
+        stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
+      dbInstance!.run("UPDATE agent_tasks SET status='queued',data_json=?,completed_at=NULL WHERE task_id=?",[JSON.stringify(task),taskId]);
+      dbInstance!.run('COMMIT');persistDb();return true;
+    } catch(error) { dbInstance!.run('ROLLBACK');persistDb();throw error; }
   }
 
   async getBackgroundJobStats(): Promise<{ queued: number; running: number; completed: number; deadLetter: number }> {
