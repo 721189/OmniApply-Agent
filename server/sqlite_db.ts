@@ -315,7 +315,7 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
       pgSql = pgSql.replace('INSERT OR REPLACE INTO', 'INSERT INTO');
       // PostgreSQL requires ON CONFLICT before the statement terminator.
       // SQLite callers include trailing semicolons in their SQL strings.
-      pgSql = pgSql.trim().replace(/;+\\s*$/, '');
+      pgSql = pgSql.trim().replace(/;+\s*$/, '');
       // Append ON CONFLICT DO UPDATE if matching primary key
       if (pgSql.includes('user_tokens')) {
         pgSql += ' ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, created_at = EXCLUDED.created_at';
