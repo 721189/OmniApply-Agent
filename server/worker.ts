@@ -12,6 +12,7 @@ const MAX_IDLE_LOG_INTERVAL_MS = 60_000;
 
 let stopping = false;
 let lastIdleLogAt = 0;
+let currentTaskId: string | null = null;
 
 const workerId = `${os.hostname()}-${process.pid}-${randomUUID()}`;
 
@@ -88,6 +89,10 @@ async function executeJob(job: {
 async function processOne(): Promise<boolean> {
   const job = await db.claimBackgroundJob(workerId, LEASE_SECONDS);
   if (!job) return false;
+  currentTaskId = job.taskId;
+  await db.heartbeatBackgroundWorker(workerId, currentTaskId).catch(() => {
+    console.warn('[Worker] Worker registry heartbeat unavailable.');
+  });
 
   let heartbeatBusy = false;
   const heartbeat = setInterval(() => {
@@ -114,6 +119,10 @@ async function processOne(): Promise<boolean> {
     console.error('[Worker] Execution failed; internal provider and payload details are redacted.');
   } finally {
     clearInterval(heartbeat);
+    currentTaskId = null;
+    await db.heartbeatBackgroundWorker(workerId, null).catch(() => {
+      console.warn('[Worker] Could not clear worker activity marker.');
+    });
   }
   return true;
 }
@@ -123,22 +132,35 @@ async function main() {
   if (!db.getDatabaseStatus().durable) {
     throw new Error('The dedicated worker requires shared PostgreSQL; separate SQLite processes are not supported.');
   }
+  await db.registerBackgroundWorker(workerId, os.hostname(), process.pid);
+  const registryHeartbeat = setInterval(() => {
+    db.heartbeatBackgroundWorker(workerId, currentTaskId).catch(() => {
+      console.warn('[Worker] Worker registry heartbeat unavailable.');
+    });
+  }, 15_000);
   console.log(`[Worker] Durable job worker ${workerId} started (lease=${LEASE_SECONDS}s).`);
-  while (!stopping) {
-    try {
-      const processed = await processOne();
-      if (!processed) {
-        const now = Date.now();
-        if (now - lastIdleLogAt > MAX_IDLE_LOG_INTERVAL_MS) {
-          console.log('[Worker] Waiting for queued jobs.');
-          lastIdleLogAt = now;
+  try {
+    while (!stopping) {
+      try {
+        const processed = await processOne();
+        if (!processed) {
+          const now = Date.now();
+          if (now - lastIdleLogAt > MAX_IDLE_LOG_INTERVAL_MS) {
+            console.log('[Worker] Waiting for queued jobs.');
+            lastIdleLogAt = now;
+          }
+          await sleep(POLL_INTERVAL_MS);
         }
-        await sleep(POLL_INTERVAL_MS);
+      } catch (error: any) {
+        console.error('[Worker] Queue polling failed; retrying after a short delay.');
+        await sleep(Math.min(5000, POLL_INTERVAL_MS * 5));
       }
-    } catch (error: any) {
-      console.error('[Worker] Queue polling failed; retrying after a short delay.');
-      await sleep(Math.min(5000, POLL_INTERVAL_MS * 5));
     }
+  } finally {
+    clearInterval(registryHeartbeat);
+    await db.unregisterBackgroundWorker(workerId).catch(() => {
+      console.error('[Worker] Could not remove worker registry record; it will become stale.');
+    });
   }
   console.log('[Worker] Shutdown complete; no new jobs will be claimed.');
 }
