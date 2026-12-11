@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
 import { db } from '../server/db';
 import { AgentTask } from '../src/types';
+
+const postgresConfigured = Boolean(process.env.DATABASE_URL && /^(postgres|postgresql):\\/\\//.test(process.env.DATABASE_URL));
+const pgPool = postgresConfigured ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
 
 describe('Durable background job queue', () => {
   let userId: string;
@@ -18,6 +22,7 @@ describe('Durable background job queue', () => {
 
   afterAll(async () => {
     if (userId) await db.deleteUserAccount(userId);
+    await pgPool?.end();
   });
 
   const makeTask = (type: AgentTask['type'] = 'profile_analysis'): AgentTask => ({
@@ -106,5 +111,24 @@ describe('Durable background job queue', () => {
     expect(await db.failBackgroundJob(task.taskId, claim!.workerId, 1)).toBe('dead_letter');
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, 'some-other-account')).toBe(false);
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, userId)).toBe(true);
+    const replay = await db.claimBackgroundJob(`owner-replay-worker-${randomUUID()}`, 30);
+    expect(replay?.taskId).toBe(task.taskId);
+    expect(await db.completeBackgroundJob(task.taskId, replay!.workerId, { ownerReplay: true })).toBe(true);
+  });
+
+  it.skipIf(!postgresConfigured)('recovers a stale worker lease without losing the job', async () => {
+    const task = makeTask();
+    await db.enqueueBackgroundTask(task, { input: 'stale-lease-recovery' }, 2);
+    const first = await db.claimBackgroundJob(`stale-worker-${randomUUID()}`, 30);
+    expect(first?.taskId).toBe(task.taskId);
+    await pgPool!.query(
+      "UPDATE background_jobs SET locked_at = NOW() - INTERVAL '2 minutes', heartbeat_at = NOW() - INTERVAL '2 minutes' WHERE task_id = $1",
+      [task.taskId]
+    );
+    const recovered = await db.claimBackgroundJob(`recovery-worker-${randomUUID()}`, 30);
+    expect(recovered?.taskId).toBe(task.taskId);
+    expect(recovered?.attemptCount).toBe(2);
+    expect(recovered?.workerId).toBeDefined();
+    expect(await db.failBackgroundJob(task.taskId, recovered!.workerId, 1)).toBe('dead_letter');
   });
 });
