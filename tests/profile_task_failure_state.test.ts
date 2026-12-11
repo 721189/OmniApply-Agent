@@ -1,13 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import { createApp } from '../server/app';
 import { db } from '../server/sqlite_db';
-
-vi.mock('../server/services/analyzer', () => ({
-  analyzeCandidateProfiles: vi.fn(async () => {
-    throw new Error('private upstream credential detail');
-  }),
-}));
 
 describe('Durable background job fail-closed behavior', () => {
   let server: http.Server;
