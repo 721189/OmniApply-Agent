@@ -323,6 +323,23 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `CREATE INDEX IF NOT EXISTS idx_users_subscription_payment_order ON users(subscription_payment_order_id)`,
     ],
   },
+  {
+    version: 7,
+    name: '007_task_owner_isolation',
+    pgUp: `
+      ALTER TABLE agent_tasks ADD COLUMN IF NOT EXISTS user_id VARCHAR(255);
+      UPDATE agent_tasks
+      SET user_id = NULLIF(data_json::jsonb->>'userId', '')
+      WHERE user_id IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_created
+        ON agent_tasks(user_id, created_at DESC);
+    `,
+    sqliteUp: [
+      `ALTER TABLE agent_tasks ADD COLUMN user_id TEXT`,
+      `UPDATE agent_tasks SET user_id = NULLIF(json_extract(data_json, '$.userId'), '') WHERE user_id IS NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_created ON agent_tasks(user_id, created_at DESC)`,
+    ],
+  },
 ];
 
  /**
@@ -330,7 +347,13 @@ export const MIGRATIONS: MigrationDefinition[] = [
  */
 export async function runPgMigrations(pool: Pool): Promise<MigrationRecord[]> {
   const client = await pool.connect();
+  // Session-scoped lock serializes schema creation and migration-version reads
+  // across app instances and concurrent test workers using the same database.
+  const migrationLockId = '741852963';
+  let lockAcquired = false;
   try {
+    await client.query('SELECT pg_advisory_lock($1::bigint)', [migrationLockId.toString()]);
+    lockAcquired = true;
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version INTEGER PRIMARY KEY,
@@ -369,6 +392,13 @@ export async function runPgMigrations(pool: Pool): Promise<MigrationRecord[]> {
 
     return applied;
   } finally {
+    if (lockAcquired) {
+      try {
+        await client.query('SELECT pg_advisory_unlock($1::bigint)', [migrationLockId.toString()]);
+      } catch (unlockError) {
+        console.error('[Migrations] Failed to release PostgreSQL migration advisory lock:', unlockError);
+      }
+    }
     client.release();
   }
 }

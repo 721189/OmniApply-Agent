@@ -147,12 +147,12 @@ describe('Tenant isolation for tasks and referenced job context', () => {
       }),
     });
     expect(attackerUpdate.status).toBe(200);
-    const stored = await db.getJob(jobId);
+    const stored = await db.getJobForUser(jobId, owner.user.id);
     expect(stored?.id).toBe(jobId);
     expect(stored?.userId).toBe(owner.user.id);
     expect(stored?.createdAt).not.toBe('2000-01-01T00:00:00.000Z');
     expect(stored?.jobTitle).toBe('Updated Role');
-    expect(await db.getJob('attacker-chosen-id')).toBeUndefined();
+    expect(await db.getJobForUser('attacker-chosen-id', owner.user.id)).toBeUndefined();
 
     const crossTenantUpdate = await fetch(`${serverUrl}/api/jobs/${jobId}`, {
       method: 'PATCH',
@@ -163,7 +163,7 @@ describe('Tenant isolation for tasks and referenced job context', () => {
       body: JSON.stringify({ jobTitle: 'Stolen Role' }),
     });
     expect(crossTenantUpdate.status).toBe(404);
-    expect((await db.getJob(jobId))?.userId).toBe(owner.user.id);
+    expect((await db.getJobForUser(jobId, owner.user.id))?.userId).toBe(owner.user.id);
   });
 
   it('does not expose operational metrics or migration details without admin secrets', async () => {
@@ -180,8 +180,20 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     const secondCookie = second.headers.get('set-cookie') || '';
     expect(firstCookie).toContain('omniapply_guest_id=guest_');
     expect(firstCookie).toContain('HttpOnly');
+    expect(firstCookie).toContain('SameSite=Lax');
+    expect(firstCookie).toMatch(/omniapply_guest_id=guest_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
     expect(secondCookie).toContain('omniapply_guest_id=guest_');
     expect(firstCookie.split(';')[0]).not.toBe(secondCookie.split(';')[0]);
+
+    const predictableCookie = await fetch(`${serverUrl}/api/chat/history`, {
+      headers: { Cookie: 'omniapply_guest_id=guest_predictable' },
+    });
+    const replacedCookie = predictableCookie.headers.get('set-cookie') || '';
+    expect(replacedCookie).toMatch(/omniapply_guest_id=guest_[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
+    expect(replacedCookie).not.toContain('guest_predictable');
+    const billingSubscription = await fetch(`${serverUrl}/api/billing/subscription`);
+    expect(billingSubscription.status).toBe(200);
+    expect(await billingSubscription.json()).not.toHaveProperty('guestId');
   });
 
   it('does not grant authenticated access or login sessions before email verification', async () => {
@@ -236,7 +248,7 @@ describe('Tenant isolation for tasks and referenced job context', () => {
     });
     expect(imported).toBe(true);
 
-    const original = await db.getJob(sourceJobId);
+    const original = await db.getJobForUser(sourceJobId, source.user.id);
     expect(original?.userId).toBe(source.user.id);
     expect(original?.companyName).toBe('Source Private Company');
 

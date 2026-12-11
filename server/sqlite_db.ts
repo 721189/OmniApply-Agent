@@ -221,11 +221,9 @@ async function initSchema() {
       return;
     } catch (pgErr: any) {
       const message = pgErr?.message || String(pgErr);
+      // Keep the configured pool intact. Clearing it makes later calls fall
+      // through to SQLite with DB_PATH='' and can mask the original PG error.
       console.error('[Database] PostgreSQL initialization/migration failed; refusing SQLite fallback:', message);
-      try {
-        await pgPool.end();
-      } catch {}
-      pgPool = null;
       throw new Error(`PostgreSQL initialization failed; refusing to start with SQLite fallback: ${message}`);
     }
   }
@@ -315,6 +313,9 @@ async function runSql(sql: string, params: any[] = []): Promise<{ lastID: number
     // Replace SQLite specific "INSERT OR REPLACE INTO" with Postgres upsert syntax if applicable
     if (pgSql.includes('INSERT OR REPLACE INTO')) {
       pgSql = pgSql.replace('INSERT OR REPLACE INTO', 'INSERT INTO');
+      // PostgreSQL requires ON CONFLICT before the statement terminator.
+      // SQLite callers include trailing semicolons in their SQL strings.
+      pgSql = pgSql.trim().replace(/;+\s*$/, '');
       // Append ON CONFLICT DO UPDATE if matching primary key
       if (pgSql.includes('user_tokens')) {
         pgSql += ' ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, created_at = EXCLUDED.created_at';
@@ -852,18 +853,16 @@ export class SQLiteDatabase {
       return undefined;
     }
 
-    // Check if token exists in active database tokens (if explicitly deleted/logged out)
-    try {
-      const tokenRow = await getSql<{ user_id: string }>(
-        'SELECT user_id FROM user_tokens WHERE token = ?;',
-        [token]
-      );
-      if (!tokenRow) {
-        this.userTokensMap.delete(token);
-        return undefined;
-      }
-    } catch (e) {
-      // Continue if table lookup transiently fails
+    // A signed token is not sufficient by itself: it must also exist in the
+    // durable active-session ledger. Database errors intentionally propagate so
+    // callers fail closed instead of accepting a session during an outage.
+    const tokenRow = await getSql<{ user_id: string }>(
+      'SELECT user_id FROM user_tokens WHERE token = ?;',
+      [token]
+    );
+    if (!tokenRow || tokenRow.user_id !== user.id) {
+      this.userTokensMap.delete(token);
+      return undefined;
     }
 
     this.userTokensMap.set(token, user.id);
@@ -1095,26 +1094,27 @@ export class SQLiteDatabase {
     return res.changes > 0;
   }
 
-  private async getTaskById(taskId: string): Promise<AgentTask | undefined> {
-    const row = await getSql<any>('SELECT * FROM agent_tasks WHERE task_id = ?;', [taskId]);
-    if (!row) return undefined;
-    try {
-      return JSON.parse(row.data_json) as AgentTask;
-    } catch {
-      return undefined;
-    }
-  }
-
   async saveTask(task: AgentTask): Promise<void> {
-    const existing = await this.getTaskById(task.taskId);
-    if (existing && existing.userId !== task.userId) {
-      throw new Error('Task ID is already owned by another account.');
+    if (!task || typeof task.taskId !== 'string' || !task.taskId.trim() ||
+        typeof task.userId !== 'string' || !task.userId.trim()) {
+      throw new Error('Task ID and owner ID are required.');
     }
-    await runSql(
-      `INSERT OR REPLACE INTO agent_tasks (task_id, type, status, data_json, created_at, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?);`,
+
+    // Ownership is enforced atomically by the unique task key. A colliding task
+    // ID can be updated only by its existing owner; a different owner changes 0 rows.
+    const result = await runSql(
+      `INSERT INTO agent_tasks (task_id, user_id, type, status, data_json, created_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(task_id) DO UPDATE SET
+         type = excluded.type,
+         status = excluded.status,
+         data_json = excluded.data_json,
+         created_at = excluded.created_at,
+         completed_at = excluded.completed_at
+       WHERE agent_tasks.user_id = excluded.user_id;`,
       [
         task.taskId,
+        task.userId,
         task.type,
         task.status,
         JSON.stringify(task),
@@ -1122,15 +1122,30 @@ export class SQLiteDatabase {
         task.completedAt || null,
       ]
     );
+    if (result.changes === 0) {
+      throw new Error('Task ID is already owned by another account.');
+    }
   }
 
   async getTaskForUser(taskId: string, userId: string): Promise<AgentTask | undefined> {
-    const task = await this.getTaskById(taskId);
-    return task?.userId === userId ? task : undefined;
+    const row = await getSql<any>(
+      'SELECT data_json FROM agent_tasks WHERE task_id = ? AND user_id = ?;',
+      [taskId, userId]
+    );
+    if (!row) return undefined;
+    try {
+      const task = JSON.parse(row.data_json) as AgentTask;
+      return task.userId === userId ? task : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async getAllTasks(userId: string): Promise<AgentTask[]> {
-    const rows = await allSql<any>('SELECT * FROM agent_tasks ORDER BY created_at DESC;');
+    const rows = await allSql<any>(
+      'SELECT data_json FROM agent_tasks WHERE user_id = ? ORDER BY created_at DESC;',
+      [userId]
+    );
     return rows
       .map((row) => {
         try { return JSON.parse(row.data_json) as AgentTask; } catch { return null; }
@@ -1148,10 +1163,7 @@ export class SQLiteDatabase {
   }
 
   async deleteTasksForUser(userId: string): Promise<void> {
-    const tasks = await this.getAllTasks(userId);
-    for (const task of tasks) {
-      await runSql('DELETE FROM agent_tasks WHERE task_id = ?;', [task.taskId]);
-    }
+    await runSql('DELETE FROM agent_tasks WHERE user_id = ?;', [userId]);
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
@@ -1284,11 +1296,10 @@ export class SQLiteDatabase {
   }
 
   async revokeToken(token: string): Promise<boolean> {
+    // Do not report successful logout if durable revocation failed.
+    const result = await runSql('DELETE FROM user_tokens WHERE token = ?;', [token]);
     this.userTokensMap.delete(token);
-    try {
-      await runSql('DELETE FROM user_tokens WHERE token = ?;', [token]);
-    } catch (e) {}
-    return true;
+    return result.changes > 0;
   }
 
   async revokeAllUserSessions(userId: string): Promise<boolean> {
@@ -1304,13 +1315,56 @@ export class SQLiteDatabase {
   }
 
   async deleteUserAccount(userId: string): Promise<boolean> {
-    await this.deleteTasksForUser(userId);
-    await runSql('DELETE FROM users WHERE id = ?;', [userId]);
-    await runSql('DELETE FROM user_tokens WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM candidate_analyses WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM job_applications WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM chat_messages WHERE user_id = ?;', [userId]);
-    await runSql('DELETE FROM activity_logs WHERE user_id = ?;', [userId]);
+    if (!userId || typeof userId !== 'string') {
+      throw new Error('A valid account ID is required.');
+    }
+    await getDb();
+
+    const statements = [
+      'DELETE FROM user_tokens WHERE user_id = ?;',
+      'DELETE FROM candidate_analyses WHERE user_id = ?;',
+      'DELETE FROM job_applications WHERE user_id = ?;',
+      'DELETE FROM agent_tasks WHERE user_id = ?;',
+      'DELETE FROM chat_messages WHERE user_id = ?;',
+      'DELETE FROM activity_logs WHERE user_id = ?;',
+      'DELETE FROM users WHERE id = ?;',
+    ];
+
+    // Account deletion is one transaction in both supported database engines.
+    // Financial ledger retention follows the payment-provider/legal retention policy;
+    // payment_orders are currently removed by their declared user FK cascade.
+    if (pgPool) {
+      const client = await pgPool.connect();
+      try {
+        await client.query('BEGIN');
+        for (const statement of statements) {
+          await client.query(convertParamsForPg(statement), [userId]);
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    } else {
+      dbInstance!.run('BEGIN TRANSACTION');
+      try {
+        for (const statement of statements) {
+          dbInstance!.run(statement, [userId]);
+        }
+        dbInstance!.run('COMMIT');
+        persistDb();
+      } catch (error) {
+        dbInstance!.run('ROLLBACK');
+        persistDb();
+        throw error;
+      }
+    }
+
+    for (const [token, ownerId] of this.userTokensMap.entries()) {
+      if (ownerId === userId) this.userTokensMap.delete(token);
+    }
     return true;
   }
 
