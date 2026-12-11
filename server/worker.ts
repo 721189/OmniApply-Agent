@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readWorkerRunnerConfig } from './worker-runner-config';
 import os from 'node:os';
 import { db } from './db';
 import { analyzeCandidateProfiles } from './services/analyzer';
@@ -135,6 +136,7 @@ async function processOne(): Promise<boolean> {
 }
 
 async function main() {
+  const runnerConfig = readWorkerRunnerConfig();
   await db.initialize();
   if (!db.getDatabaseStatus().durable) {
     throw new Error('The dedicated worker requires shared PostgreSQL; separate SQLite processes are not supported.');
@@ -145,12 +147,21 @@ async function main() {
       console.warn('[Worker] Worker registry heartbeat unavailable.');
     });
   }, 15_000);
-  console.log(`[Worker] Durable job worker ${workerId} started (lease=${LEASE_SECONDS}s).`);
+  console.log(`[Worker] Durable job worker ${workerId} started (lease=${LEASE_SECONDS}s, maxJobs=${runnerConfig.maxJobs || 'unlimited'}, exitWhenIdle=${runnerConfig.exitWhenIdle}).`);
+  let processedJobs = 0;
   try {
-    while (!stopping) {
+    while (!stopping && (runnerConfig.maxJobs === 0 || processedJobs < runnerConfig.maxJobs)) {
       try {
         const processed = await processOne();
+        if (processed) {
+          processedJobs += 1;
+          continue;
+        }
         if (!processed) {
+          if (runnerConfig.exitWhenIdle) {
+            console.log('[Worker] Queue is empty; bounded runner is exiting.');
+            break;
+          }
           const now = Date.now();
           if (now - lastIdleLogAt > MAX_IDLE_LOG_INTERVAL_MS) {
             console.log('[Worker] Waiting for queued jobs.');
@@ -159,6 +170,10 @@ async function main() {
           await sleep(POLL_INTERVAL_MS);
         }
       } catch (error: any) {
+        if (runnerConfig.exitWhenIdle) {
+          console.error('[Worker] Bounded runner could not poll the queue; exiting so the runner reports failure.');
+          throw error;
+        }
         console.error('[Worker] Queue polling failed; retrying after a short delay.');
         await sleep(Math.min(5000, POLL_INTERVAL_MS * 5));
       }
@@ -169,7 +184,7 @@ async function main() {
       console.error('[Worker] Could not remove worker registry record; it will become stale.');
     });
   }
-  console.log('[Worker] Shutdown complete; no new jobs will be claimed.');
+  console.log(`[Worker] Shutdown complete; processed ${processedJobs} job(s), and no new jobs will be claimed.`);
 }
 
 process.on('SIGTERM', () => { stopping = true; });

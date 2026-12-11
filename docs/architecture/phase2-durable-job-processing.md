@@ -83,3 +83,17 @@ Embedded SQLite remains useful for local data development and tests, but the API
 - Dead-letter replay is owner-authorized; operator-only administrative replay and queue purge controls are not implemented.
 - No completion-time SLA, worker autoscaling policy, alert routing, or external observability integration is claimed.
 - Phase 2 does not replace independent security review or organisational readiness work.
+
+
+## Free-first bounded runner mode
+
+The worker can also run as a short-lived batch process for early staging and low-volume evaluation:
+
+- Build only the worker bundle with `npm run build:worker`.
+- Set `WORKER_MAX_JOBS` to a positive integer (1–100) to cap the number of claimed jobs per process. The default `0` preserves continuous-worker behavior.
+- Set `WORKER_EXIT_WHEN_IDLE=true` to exit successfully after one empty queue poll. This is intended for scheduled runners; continuous workers should leave it false.
+- A bounded runner exits non-zero if it cannot poll PostgreSQL. It unregisters its worker record on normal shutdown.
+- GitHub Actions can invoke this mode on a schedule (15-minute cadence) using repository secrets `DATABASE_URL` and `GEMINI_API_KEY`. The workflow must be present on the repository default branch before scheduled events are active. Scheduled execution is best-effort and is not real-time processing.
+- Configure a workflow timeout. If a runner is forcibly terminated during a job, the existing lease-expiry recovery makes the job eligible for retry; execution remains at-least-once.
+
+This is a cost-conscious staging/low-volume option, not a production SLA or a substitute for an always-on worker. It has no additional compute bill for a public repository's standard GitHub-hosted Actions runner usage under GitHub's published policy, but provider API usage and database quotas may still incur costs.

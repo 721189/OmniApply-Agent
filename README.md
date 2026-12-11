@@ -343,6 +343,10 @@ stateDiagram-v2
    JOB_POLL_INTERVAL_MS=1000
    JOB_LEASE_SECONDS=90
 
+   # Optional short-lived runner mode (e.g. GitHub Actions)
+   WORKER_MAX_JOBS=10
+   WORKER_EXIT_WHEN_IDLE=true
+
    # Commerce & Payments (checkout remains disabled until provider sandbox E2E validation)
    RAZORPAY_KEY_ID=rzp_test_your_key_id
    RAZORPAY_KEY_SECRET=your_key_secret
@@ -367,7 +371,7 @@ stateDiagram-v2
    npm run build
    npm start
    ```
-   Configure a separate background worker with start command `npm run worker`. Both services must share the same PostgreSQL `DATABASE_URL`, AI provider secrets, and job lease/poll settings. The worker needs no public HTTP port.
+   Configure a separate background worker with start command `npm run worker`. Both services must share the same PostgreSQL `DATABASE_URL`, AI provider secrets, and job lease/poll settings. The worker needs no public HTTP port. For a bounded scheduled runner, build with `npm run build:worker`, set `WORKER_MAX_JOBS=10` and `WORKER_EXIT_WHEN_IDLE=true`, then run `npm run worker`.
 
 ---
 

@@ -1,0 +1,57 @@
+name: Bounded Background Worker
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+
+concurrency:
+  group: omniapply-bounded-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  process-queue:
+    name: Process a bounded queue batch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NODE_ENV: production
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      JOB_POLL_INTERVAL_MS: '1000'
+      JOB_LEASE_SECONDS: '90'
+      WORKER_MAX_JOBS: '10'
+      WORKER_EXIT_WHEN_IDLE: 'true'
+    steps:
+      - name: Verify required secrets are configured
+        shell: bash
+        run: |
+          test -n "$DATABASE_URL" || { echo "::error::Repository secret DATABASE_URL is not configured."; exit 1; }
+          test -n "$GEMINI_API_KEY" || { echo "::error::Repository secret GEMINI_API_KEY is not configured."; exit 1; }
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*) ;;
+            *) echo "::error::DATABASE_URL must be a PostgreSQL connection URL."; exit 1 ;;
+          esac
+
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build worker bundle
+        run: npm run build:worker
+
+      - name: Process queued jobs
+        run: npm run worker
