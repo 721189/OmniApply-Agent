@@ -38,6 +38,10 @@ postgresDescribe('PostgreSQL migration and tenant-isolation integration', () => 
       "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'background_jobs'"
     );
     expect(queueTable.rowCount).toBe(1);
+    const workerTable = await pool.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'background_workers'"
+    );
+    expect(workerTable.rowCount).toBe(1);
 
     const taskColumn = await pool.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'agent_tasks' AND column_name = 'user_id'"
