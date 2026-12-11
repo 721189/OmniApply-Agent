@@ -1506,7 +1506,7 @@ export class SQLiteDatabase {
         const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
         task.status=retry?'queued':'failed';task.retryable=!retry;task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
         task.error=retry?'Temporary processing failure; retry scheduled.':'Task failed after maximum retry attempts.';
-        task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error',workerId,stage:'Worker failure',
+        task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error' as const,workerId,stage:'Worker failure',
           message:retry?'Attempt failed; a retry has been scheduled.':'Maximum attempts exhausted; task moved to dead letter.'}].slice(-100);
         if(!retry)task.completedAt=new Date().toISOString();
         dbInstance!.run('UPDATE agent_tasks SET status=?,data_json=?,completed_at=? WHERE task_id=?',
@@ -1555,7 +1555,7 @@ export class SQLiteDatabase {
       const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
       task.status='queued';task.retryable=false;task.progress=0;task.currentStage='Manually requeued';task.workerId='pending';
       task.completedAt=undefined;task.error=undefined;task.result=undefined;
-      task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
+      task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info' as const,workerId:'user-replay',
         stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
       dbInstance!.run("UPDATE agent_tasks SET status='queued',data_json=?,completed_at=NULL WHERE task_id=?",[JSON.stringify(task),taskId]);
       dbInstance!.run('COMMIT');persistDb();return true;
