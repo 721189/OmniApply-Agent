@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import { db } from '../server/db';
 import { AgentTask } from '../src/types';
 
-const postgresConfigured = Boolean(process.env.DATABASE_URL && /^(postgres|postgresql):\\/\\//.test(process.env.DATABASE_URL));
+const postgresConfigured = Boolean(process.env.DATABASE_URL && /^(postgres|postgresql):\/\//.test(process.env.DATABASE_URL));
 const pgPool = postgresConfigured ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
 
 describe('Durable background job queue', () => {
