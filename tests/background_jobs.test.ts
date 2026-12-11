@@ -116,6 +116,15 @@ describe('Durable background job queue', () => {
     expect(await db.completeBackgroundJob(task.taskId, replay!.workerId, { ownerReplay: true })).toBe(true);
   });
 
+  it('registers worker heartbeats and reports active worker capacity', async () => {
+    const workerId = \`telemetry-worker-\${randomUUID()}\`;
+    await db.registerBackgroundWorker(workerId, 'test-host', 1234);
+    await db.heartbeatBackgroundWorker(workerId, null);
+    const stats = await db.getBackgroundJobStats();
+    expect(stats.activeWorkers).toBeGreaterThanOrEqual(1);
+    await db.unregisterBackgroundWorker(workerId);
+  });
+
   it.skipIf(!postgresConfigured)('recovers a stale worker lease without losing the job', async () => {
     const task = makeTask();
     await db.enqueueBackgroundTask(task, { input: 'stale-lease-recovery' }, 2);
