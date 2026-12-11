@@ -91,6 +91,8 @@ jobs:
         run: >-
           npx vitest run --no-file-parallelism
           tests/postgres_migrations.test.ts
+          tests/background_jobs.test.ts
+          tests/background_jobs_api.test.ts
           tests/tenant_api_authorization.test.ts
           tests/tenant_isolation.test.ts
           tests/session_revocation.test.ts
