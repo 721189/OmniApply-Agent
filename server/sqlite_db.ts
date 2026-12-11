@@ -1284,7 +1284,7 @@ export class SQLiteDatabase {
           const taskResult = await client.query('SELECT data_json FROM agent_tasks WHERE task_id = $1 FOR UPDATE', [row.task_id]);
           if (taskResult.rowCount) {
             const task = JSON.parse(taskResult.rows[0].data_json) as AgentTask;
-            task.status = 'failed'; task.currentStage = 'Dead-lettered after repeated worker loss';
+            task.status = 'failed'; task.retryable = true; task.currentStage = 'Dead-lettered after repeated worker loss';
             task.error = 'Task could not complete after repeated worker interruptions.';
             task.completedAt = new Date().toISOString();
             await client.query('UPDATE agent_tasks SET status = $1, data_json = $2, completed_at = NOW() WHERE task_id = $3',
@@ -1349,7 +1349,7 @@ export class SQLiteDatabase {
         const taskStmt = dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?', [taskId]);
         if (taskStmt.step()) {
           const task = JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;
-          task.status='failed'; task.currentStage='Dead-lettered after repeated worker loss';
+          task.status='failed'; task.retryable=true; task.currentStage='Dead-lettered after repeated worker loss';
           task.error='Task could not complete after repeated worker interruptions.';
           task.completedAt=new Date().toISOString();
           dbInstance!.run("UPDATE agent_tasks SET status='failed', data_json=?, completed_at=datetime('now') WHERE task_id=?",
@@ -1438,7 +1438,7 @@ export class SQLiteDatabase {
         const taskResult=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
         if(!taskResult.rowCount) throw new Error('Background task record missing.');
         const task=JSON.parse(taskResult.rows[0].data_json) as AgentTask;
-        task.status='completed'; task.progress=100; task.currentStage='Completed';
+        task.status='completed'; task.retryable=false; task.progress=100; task.currentStage='Completed';
         task.completedAt=new Date().toISOString(); task.result=resultValue; task.error=undefined;
         await client.query("UPDATE agent_tasks SET status='completed',data_json=$1,completed_at=NOW() WHERE task_id=$2",[JSON.stringify(task),taskId]);
         await client.query("UPDATE background_jobs SET status='completed',payload_json='{}',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=NOW(),updated_at=NOW() WHERE task_id=$1",[taskId]);
@@ -1452,7 +1452,7 @@ export class SQLiteDatabase {
       const row=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
       if(!row.step()){row.free();throw new Error('Background task record missing.');}
       const task=JSON.parse(String(row.getAsObject().data_json)) as AgentTask;row.free();
-      task.status='completed';task.progress=100;task.currentStage='Completed';task.completedAt=new Date().toISOString();task.result=resultValue;task.error=undefined;
+      task.status='completed';task.retryable=false;task.progress=100;task.currentStage='Completed';task.completedAt=new Date().toISOString();task.result=resultValue;task.error=undefined;
       dbInstance!.run("UPDATE agent_tasks SET status='completed',data_json=?,completed_at=datetime('now') WHERE task_id=?",[JSON.stringify(task),taskId]);
       dbInstance!.run("UPDATE background_jobs SET status='completed',payload_json='{}',locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,completed_at=datetime('now'),updated_at=datetime('now') WHERE task_id=?",[taskId]);
       dbInstance!.run('COMMIT');persistDb();return true;
@@ -1481,7 +1481,7 @@ export class SQLiteDatabase {
         const taskResult=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
         if(taskResult.rowCount){
           const task=JSON.parse(taskResult.rows[0].data_json) as AgentTask;
-          task.status=retry?'queued':'failed';task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
+          task.status=retry?'queued':'failed';task.retryable=!retry;task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
           task.error=retry?'Temporary processing failure; retry scheduled.':'Task failed after maximum retry attempts.';
           task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error',workerId,stage:'Worker failure',
             message:retry?'Attempt failed; a retry has been scheduled.':'Maximum attempts exhausted; task moved to dead letter.'}].slice(-100);
@@ -1504,7 +1504,7 @@ export class SQLiteDatabase {
       const taskStmt=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
       if(taskStmt.step()){
         const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
-        task.status=retry?'queued':'failed';task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
+        task.status=retry?'queued':'failed';task.retryable=!retry;task.currentStage=retry?'Retry scheduled':'Failed after maximum attempts';
         task.error=retry?'Temporary processing failure; retry scheduled.':'Task failed after maximum retry attempts.';
         task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'error',workerId,stage:'Worker failure',
           message:retry?'Attempt failed; a retry has been scheduled.':'Maximum attempts exhausted; task moved to dead letter.'}].slice(-100);
@@ -1533,7 +1533,7 @@ export class SQLiteDatabase {
         const taskResult = await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE', [taskId]);
         if (!taskResult.rowCount) throw new Error('Background task record missing.');
         const task = JSON.parse(taskResult.rows[0].data_json) as AgentTask;
-        task.status='queued'; task.progress=0; task.currentStage='Manually requeued';
+        task.status='queued'; task.retryable=false; task.progress=0; task.currentStage='Manually requeued';
         task.workerId='pending'; task.completedAt=undefined; task.error=undefined; task.result=undefined;
         task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
           stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
@@ -1553,7 +1553,7 @@ export class SQLiteDatabase {
       const taskStmt=dbInstance!.prepare('SELECT data_json FROM agent_tasks WHERE task_id=?',[taskId]);
       if(!taskStmt.step()){taskStmt.free();throw new Error('Background task record missing.');}
       const task=JSON.parse(String(taskStmt.getAsObject().data_json)) as AgentTask;taskStmt.free();
-      task.status='queued';task.progress=0;task.currentStage='Manually requeued';task.workerId='pending';
+      task.status='queued';task.retryable=false;task.progress=0;task.currentStage='Manually requeued';task.workerId='pending';
       task.completedAt=undefined;task.error=undefined;task.result=undefined;
       task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
         stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
