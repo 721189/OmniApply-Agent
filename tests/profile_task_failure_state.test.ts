@@ -9,7 +9,7 @@ vi.mock('../server/services/analyzer', () => ({
   }),
 }));
 
-describe('Request-bound profile task failure persistence', () => {
+describe('Durable background job fail-closed behavior', () => {
   let server: http.Server;
   let serverUrl: string;
 
@@ -29,7 +29,7 @@ describe('Request-bound profile task failure persistence', () => {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('marks a persisted task failed and does not expose internal exception details', async () => {
+  it('rejects long-running work when shared PostgreSQL is unavailable', async () => {
     const suffix = Date.now();
     const account = await db.createUser(
       'Task Failure User',
@@ -49,16 +49,13 @@ describe('Request-bound profile task failure persistence', () => {
       }),
     });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(503);
     const body = await response.json();
-    expect(body.error).toBe('Profile analysis failed. Please try again.');
+    expect(body.error).toContain('Durable background jobs require a shared PostgreSQL database');
     expect(JSON.stringify(body)).not.toContain('private upstream credential detail');
 
     const tasks = await db.getAllTasks(account.user.id);
-    expect(tasks).toHaveLength(1);
-    expect(tasks[0].status).toBe('failed');
-    expect(tasks[0].currentStage).toBe('Failed');
-    expect(tasks[0].error).toBe('Profile analysis failed. Please retry.');
+    expect(tasks).toHaveLength(0);
 
     await db.deleteUserAccount(account.user.id);
   });
