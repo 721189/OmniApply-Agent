@@ -58,7 +58,7 @@ describe('Durable background job queue', () => {
     expect(winner.payload).toEqual({ input: 'safe-test-payload' });
     expect(winner.attemptCount).toBe(1);
 
-    const updated = await db.heartbeatBackgroundJob(task.taskId, winner === claims[0] ? claims[0]!.taskId === task.taskId ? (await db.getTaskForUser(task.taskId, userId))!.workerId : '' : (await db.getTaskForUser(task.taskId, userId))!.workerId, {
+    const updated = await db.heartbeatBackgroundJob(task.taskId, winner.workerId, {
       progress: 55,
       stage: 'Testing heartbeat',
     });
@@ -67,8 +67,7 @@ describe('Durable background job queue', () => {
     const persisted = await db.getTaskForUser(task.taskId, userId);
     expect(persisted?.progress).toBe(55);
     expect(persisted?.currentStage).toBe('Testing heartbeat');
-    const workerId = persisted!.workerId;
-    expect(await db.completeBackgroundJob(task.taskId, workerId, { accepted: true })).toBe(true);
+    expect(await db.completeBackgroundJob(task.taskId, winner.workerId, { accepted: true })).toBe(true);
     const completed = await db.getTaskForUser(task.taskId, userId);
     expect(completed?.status).toBe('completed');
     expect(completed?.result).toEqual({ accepted: true });
@@ -79,23 +78,21 @@ describe('Durable background job queue', () => {
     await db.enqueueBackgroundTask(task, { input: 'retry-test' }, 2);
     const first = await db.claimBackgroundJob(`retry-worker-1-${randomUUID()}`, 30);
     expect(first?.taskId).toBe(task.taskId);
-    expect(await db.failBackgroundJob(task.taskId, (await db.getTaskForUser(task.taskId, userId))!.workerId, 1)).toBe('retrying');
+    expect(await db.failBackgroundJob(task.taskId, first!.workerId, 1)).toBe('retrying');
     expect(await db.claimBackgroundJob(`retry-too-early-${randomUUID()}`, 30)).toBeNull();
 
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const second = await db.claimBackgroundJob(`retry-worker-2-${randomUUID()}`, 30);
     expect(second?.taskId).toBe(task.taskId);
     expect(second?.attemptCount).toBe(2);
-    const workerId = (await db.getTaskForUser(task.taskId, userId))!.workerId;
-    expect(await db.failBackgroundJob(task.taskId, workerId, 1)).toBe('dead_letter');
+    expect(await db.failBackgroundJob(task.taskId, second!.workerId, 1)).toBe('dead_letter');
     expect((await db.getTaskForUser(task.taskId, userId))?.status).toBe('failed');
 
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, userId)).toBe(true);
     const replay = await db.claimBackgroundJob(`replay-worker-${randomUUID()}`, 30);
     expect(replay?.taskId).toBe(task.taskId);
     expect(replay?.attemptCount).toBe(1);
-    const replayWorkerId = (await db.getTaskForUser(task.taskId, userId))!.workerId;
-    expect(await db.completeBackgroundJob(task.taskId, replayWorkerId, { replayed: true })).toBe(true);
+    expect(await db.completeBackgroundJob(task.taskId, replay.workerId, { replayed: true })).toBe(true);
   });
 
   it('does not allow another account to replay a dead-lettered task', async () => {
@@ -103,8 +100,7 @@ describe('Durable background job queue', () => {
     await db.enqueueBackgroundTask(task, { input: 'owner-only' }, 1);
     const claim = await db.claimBackgroundJob(`owner-worker-${randomUUID()}`, 30);
     expect(claim?.taskId).toBe(task.taskId);
-    const workerId = (await db.getTaskForUser(task.taskId, userId))!.workerId;
-    expect(await db.failBackgroundJob(task.taskId, workerId, 1)).toBe('dead_letter');
+    expect(await db.failBackgroundJob(task.taskId, claim!.workerId, 1)).toBe('dead_letter');
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, 'some-other-account')).toBe(false);
     expect(await db.replayDeadLetterBackgroundJob(task.taskId, userId)).toBe(true);
   });
