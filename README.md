@@ -122,7 +122,7 @@ sequenceDiagram
 ---
 
 
-### 5. Durable Background Processing
+### Durable Background Processing
 
 Profile analysis and application generation are accepted asynchronously and executed by a separate worker process.
 
