@@ -1013,6 +1013,19 @@ Guidelines:
     res.json({ task });
   });
 
+  app.post('/api/tasks/:id/retry', async (req: Request, res: Response) => {
+    const user = await getUserFromReq(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const replayed = await db.replayDeadLetterBackgroundJob(req.params.id, user.id);
+      if (!replayed) return res.status(409).json({ error: 'Only your dead-lettered tasks can be replayed.' });
+      return res.status(202).json({ success: true, taskId: req.params.id, status: 'queued' });
+    } catch (error: any) {
+      console.error('Could not replay background task:', error?.message || 'unknown error');
+      return res.status(503).json({ error: 'Task replay is temporarily unavailable.' });
+    }
+  });
+
   // --- Observability & System Metrics Endpoint ---
   app.get('/api/metrics', async (req: Request, res: Response) => {
     if (!matchesConfiguredSecret(req.get('x-metrics-key'), process.env.METRICS_API_KEY)) {
@@ -1021,6 +1034,7 @@ Guidelines:
     const mem = process.memoryUsage();
     const dbProbe = await db.probeHealth();
     const tasks = await db.getAllTasksForMetrics();
+    const backgroundJobs = await db.getBackgroundJobStats();
     const activeTasks = tasks.filter(t => t.status === 'running' || t.status === 'queued').length;
 
     res.json({
@@ -1042,6 +1056,7 @@ Guidelines:
         activeTasks,
         completedTasks: tasks.filter(t => t.status === 'completed').length,
         failedTasks: tasks.filter(t => t.status === 'failed').length,
+        durable: backgroundJobs,
       },
       rateLimiter: {
         redisDistributed: !!(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN),
