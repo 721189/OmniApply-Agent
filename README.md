@@ -103,7 +103,7 @@ sequenceDiagram
 
     Candidate->>Client: Input GitHub, LeetCode, Substack, portfolio URLs or resume text
     Client->>Server: POST /api/analyze-profiles
-    Server->>DB: Transactionally persist task + encrypted-transport payload
+    Server->>DB: Transactionally persist task + queue payload
     Server-->>Client: 202 Accepted with taskId
     Worker->>DB: Claim due job with lease (SKIP LOCKED)
     Worker->>Scrapers: Retrieve candidate signals
@@ -244,11 +244,16 @@ stateDiagram-v2
 - `GET  /api/analysis` — Retrieve active candidate dossier.
 
 ### Application Generation & ATS
-- `POST /api/generate-application` — Generate tailored application package for a target job.
+- `POST /api/generate-application` — Enqueue tailored application generation; returns HTTP 202 and a task ID.
 - `POST /api/refine-draft` — Apply prompt transformations to drafted content.
 - `POST /api/resume/latex` — Generate ATS-compliant LaTeX resume code.
 - `POST /api/followup/generate` — Generate 4-stage recruiter follow-up sequence.
 - `GET  /api/jobs/:id/ics` — Download RFC 5545 `.ics` follow-up reminder file.
+
+### Background Tasks & Job Tracker
+- `GET /api/tasks` — List your task telemetry.
+- `GET /api/tasks/:id` — Retrieve task status and result.
+- `POST /api/tasks/:id/retry` — Replay your own dead-lettered task.
 
 ### Job Tracker & Negotiation
 - `GET    /api/jobs` — List all tracked job applications.
