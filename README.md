@@ -350,20 +350,23 @@ stateDiagram-v2
    RESEND_API_KEY=re_your_resend_api_key
    ```
 
-4. **Build and run the API and worker against the same PostgreSQL database:**
+4. **Start the local API and worker against the same PostgreSQL database:**
    ```bash
-   npm run build
-   npm start
+   npm run dev
    ```
-   In a second terminal/process, run `npm run worker`. Open `http://localhost:3000` in your browser. Both processes must share the same PostgreSQL URL. Do not run the dedicated worker against embedded SQLite.
+   In a second terminal, run `npm run worker:dev`. Open `http://localhost:3000`. Both processes must share the same PostgreSQL URL. Do not run the dedicated worker against embedded SQLite.
 
 5. **Run test suite:**
    ```bash
    npm test
    ```
 
-6. **Run a dedicated worker in production:**
-   Build artifacts include `dist/server.cjs` and `dist/worker.cjs`. Run the API with `npm start` and configure a separate background worker with start command `npm run worker`. Give both services the same PostgreSQL `DATABASE_URL`, AI provider secrets, and job lease/poll settings. The worker needs no public HTTP port.
+6. **Build and run production services:**
+   ```bash
+   npm run build
+   npm start
+   ```
+   Configure a separate background worker with start command `npm run worker`. Both services must share the same PostgreSQL `DATABASE_URL`, AI provider secrets, and job lease/poll settings. The worker needs no public HTTP port.
 
 ---
 
