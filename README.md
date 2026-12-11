@@ -99,7 +99,8 @@ sequenceDiagram
     participant Server as Express / Node API
     participant Scrapers as Multi-Platform Scraper Engine
     participant Gemini as Gemini 2.5 Flash
-    participant DB as SQLite WASM / PostgreSQL
+    participant Worker as Durable Background Worker
+    participant DB as PostgreSQL queue / SQLite dev store
 
     Candidate->>Client: Input GitHub, LeetCode, Substack, portfolio URLs or resume text
     Client->>Server: POST /api/analyze-profiles
