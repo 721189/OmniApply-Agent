@@ -43,6 +43,9 @@ describe('Durable background job queue', () => {
     expect(duplicateId).toBe(first.taskId);
     const persisted = await db.getTaskForUser(firstId, userId);
     expect(persisted?.status).toBe('queued');
+    const claim = await db.claimBackgroundJob(`idempotency-worker-${randomUUID()}`, 30);
+    expect(claim?.taskId).toBe(firstId);
+    expect(await db.completeBackgroundJob(firstId, claim!.workerId, { deduplicated: true })).toBe(true);
   });
 
   it('allows exactly one concurrent worker to claim a queued task and completes it under its lease', async () => {
