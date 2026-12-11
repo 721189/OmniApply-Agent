@@ -1,0 +1,84 @@
+# Phase 2 — Durable Background Job Processing
+
+**Branch:** `cto/durable-job-processing-phase2-2026-12-11`  
+**Base:** Phase 1 tenant-isolation branch  
+**Status:** Implementation and exact-head CI validation in progress.  
+**Delivery semantics:** At-least-once execution; not exactly-once.
+
+## Problem being addressed
+
+Profile analysis and application generation previously ran inside Express request handlers. The API wrote progress records, but there was no independent worker, durable queue, lease, retry schedule, or crash recovery. A client disconnect or API process restart could interrupt work without a reliable recovery path.
+
+## Architecture
+
+1. The authenticated API derives `user_id` from the verified session. It never accepts an owner ID from the request body.
+2. The API validates and bounds the input, creates a `queued` task, and transactionally inserts the task plus its `background_jobs` row.
+3. A separate worker process polls PostgreSQL and claims one due job in a transaction using `FOR UPDATE SKIP LOCKED`.
+4. The worker owns a time-limited lease and periodically refreshes its heartbeat. Progress callbacks persist task stage/progress/logs under the same lease.
+5. On success, the worker persists the domain result and atomically acknowledges the queue row and task.
+6. On failure, the worker schedules a bounded exponential retry. After the configured attempt limit, the queue row becomes `dead_letter` and the account-visible task becomes `failed`.
+7. An authenticated owner can replay only their own dead-lettered task. Replay resets attempts and preserves the original task ID.
+8. The UI polls the owner-scoped task endpoint and renders persisted progress/results.
+
+## Persistence model
+
+Migration v8 creates `background_jobs` with:
+- task and owner foreign keys with cascade deletion;
+- constrained job type/status and bounded attempt count;
+- JSON payload, availability time, lease owner/time, heartbeat, last error;
+- completion/dead-letter timestamps;
+- claim, owner-history, and owner-scoped idempotency indexes.
+
+The task row remains the account-visible status/result projection. Successful completion clears the original queue payload. Dead-lettered payloads are retained for owner-authorized replay and are removed by account deletion.
+
+## Reliability and concurrency
+
+- PostgreSQL row-level locking and `SKIP LOCKED` allow multiple worker processes without duplicate concurrent claims.
+- Expired running leases are reclaimable. A job that has exhausted its attempts and whose lease expires is moved to dead letter.
+- Worker heartbeat refreshes the lease during long model/API calls.
+- Retry delay is exponential and capped (5 seconds, 10 seconds, 20 seconds for the current three-attempt policy).
+- Application IDs are deterministic per task, and profile analysis persistence is keyed by account, making retry side effects idempotent.
+- Workers stop claiming new work on SIGTERM/SIGINT and finish their active task before exit.
+- Idempotency keys are scoped to the authenticated owner, preventing one account from colliding with another account's request key.
+
+This system provides **at-least-once** delivery. A crash after a domain write but before queue acknowledgement can cause the handler to run again. Exactly-once execution is not claimed.
+
+## Runtime requirements
+
+The API and every worker must use the same shared PostgreSQL `DATABASE_URL`. The worker has no public HTTP port. Build artifacts are `dist/server.cjs` and `dist/worker.cjs`.
+
+- API start: `npm start`
+- Worker start: `npm run worker`
+- Local TypeScript worker: `npm run worker:dev` (still requires shared PostgreSQL)
+- Poll interval: `JOB_POLL_INTERVAL_MS` (default 1000)
+- Lease duration: `JOB_LEASE_SECONDS` (default 90; supported range 15–900)
+
+Embedded SQLite remains useful for local data development and tests, but the API rejects asynchronous job submissions when it is selected. Separate processes must not share the SQL.js in-memory connection.
+
+## Security and data handling
+
+- The owner is derived exclusively from the authenticated session.
+- Task reads and replay are owner-scoped.
+- Queue payloads are not written to application logs.
+- Worker failure logs redact provider/payload details; persisted errors are generic.
+- Successful queue payloads are cleared. Failed payloads remain only for replay and account deletion cascades them.
+- Existing profile/job data ownership controls remain in effect.
+- Queue metrics are exposed only through the existing secret-gated `/api/metrics` endpoint.
+
+## Acceptance evidence required
+
+- [ ] TypeScript validation, full SQLite test suite, and production build pass on the exact branch head.
+- [ ] PostgreSQL 16 migration and queue integration suite passes.
+- [ ] Concurrent claim test proves only one worker gets a given lease.
+- [ ] Retry delay, max attempts, dead-letter, owner-only replay, and stale-lease recovery tests pass.
+- [ ] API integration tests prove 202 enqueue, owner-scoped task status, and no SQLite fallback.
+- [ ] CodeQL passes on the exact branch head.
+- [ ] A staging worker process is deployed and restart/recovery is verified before production sign-off.
+
+## Known release gates / limitations
+
+- CI validates the queue primitives against PostgreSQL, but staging restart/recovery and real provider failure drills still require a deployed worker and configured provider credentials.
+- Current worker executes one job at a time per process; scale horizontally by adding worker instances after measuring provider quotas and database capacity.
+- Dead-letter replay is owner-authorized; operator-only administrative replay and queue purge controls are not implemented.
+- No completion-time SLA, worker autoscaling policy, alert routing, or external observability integration is claimed.
+- Phase 2 does not replace independent security review or organisational readiness work.
