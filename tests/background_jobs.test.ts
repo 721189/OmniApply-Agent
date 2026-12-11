@@ -117,7 +117,7 @@ describe('Durable background job queue', () => {
   });
 
   it('registers worker heartbeats and reports active worker capacity', async () => {
-    const workerId = \`telemetry-worker-\${randomUUID()}\`;
+    const workerId = 'telemetry-worker-' + randomUUID();
     await db.registerBackgroundWorker(workerId, 'test-host', 1234);
     await db.heartbeatBackgroundWorker(workerId, null);
     const stats = await db.getBackgroundJobStats();
