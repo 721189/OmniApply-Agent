@@ -25,6 +25,30 @@ import {
 import { AlertCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { apiFetch } from './utils/apiClient';
 
+
+async function waitForBackgroundTask(
+  taskId: string,
+  onUpdate: (task: AgentTask) => void,
+  timeoutMs: number = 10 * 60 * 1000
+): Promise<AgentTask> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}`);
+    const data = await response.json();
+    if (!response.ok || !data.task) {
+      throw new Error(data.error || 'Could not retrieve background task status.');
+    }
+    const task = data.task as AgentTask;
+    onUpdate(task);
+    if (task.status === 'completed') return task;
+    if (task.status === 'failed') {
+      throw new Error(task.error || 'Background task failed. Please retry.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('This task is still processing in the background. You can check its status in Worker Telemetry.');
+}
+
 export default function App() {
   const [currentView, setCurrentView] = useState<'landing' | 'app'>(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#app') {
@@ -196,79 +220,28 @@ export default function App() {
   // 1. Trigger Multi-Platform Profile Analysis
   const handleRunAnalysis = async () => {
     setIsAnalyzing(true);
-    const mockTaskId = `task-analysis-${Math.random().toString(36).substring(2, 9)}`;
-    const tempTask: AgentTask = {
-      taskId: mockTaskId,
-      userId: currentUser?.id || 'guest',
-      type: 'profile_analysis',
-      status: 'running',
-      progress: 15,
-      currentStage: 'Scraping LinkedIn & GitHub endpoints...',
-      createdAt: new Date().toISOString(),
-      workerId: 'async-worker-pipeline-01',
-      logs: [
-        {
-          timestamp: new Date().toISOString(),
-          stage: 'INGESTION',
-          workerId: 'async-worker-pipeline-01',
-          message: 'Connecting to LinkedIn public profile & GitHub REST API...',
-          level: 'info',
-        },
-      ],
-    };
-    setActiveTask(tempTask);
-
     try {
-      // Periodic progress ticker
-      const progressInterval = setInterval(() => {
-        setActiveTask((prev) => {
-          if (!prev || prev.progress >= 90) return prev;
-          const newProgress = Math.min(prev.progress + 18, 92);
-          let newStage = 'Extracting LeetCode DSA rating and badges...';
-          if (newProgress > 40) newStage = 'Reading Substack engineering articles & Twitter signals...';
-          if (newProgress > 70) newStage = 'Synthesizing Unified Candidate Intelligence Dossier with Gemini...';
-          return {
-            ...prev,
-            progress: newProgress,
-            currentStage: newStage,
-            logs: [
-              ...prev.logs,
-              {
-                timestamp: new Date().toISOString(),
-                stage: 'CORRELATION',
-                workerId: 'async-worker-pipeline-01',
-                message: `Parsed signals at ${newProgress}% completion...`,
-                level: 'info',
-              },
-            ],
-          };
-        });
-      }, 700);
-
       const res = await apiFetch('/api/analyze-profiles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          urls,
-          userContext: currentUser ? { name: currentUser.name, email: currentUser.email } : undefined,
-        }),
+        body: JSON.stringify({ urls, userName: currentUser?.name }),
       });
-
-      clearInterval(progressInterval);
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to analyze candidate profiles');
+      if (res.status !== 202 || !data.taskId) {
+        throw new Error(data.error || 'Could not enqueue profile analysis.');
       }
-
-      setAnalysis(data.analysis);
-      if (data.task) {
-        setActiveTask(data.task);
-      }
-      showToast('Profile analyzed with highest accuracy!', 'success');
-      fetchTelemetryTasks();
+      const task = await waitForBackgroundTask(data.taskId, (next) => {
+        setActiveTask(next);
+        if (next.status === 'running' || next.status === 'queued') fetchTelemetryTasks();
+      });
+      const analysis = task.result?.analysis;
+      if (!analysis) throw new Error('The task completed without a candidate analysis result.');
+      setAnalysis(analysis);
+      showToast('Profile analysis completed successfully.', 'success');
+      await fetchTelemetryTasks();
     } catch (err: any) {
       showToast(err.message || 'Error running profile analysis', 'error');
+      await fetchTelemetryTasks();
     } finally {
       setIsAnalyzing(false);
     }
@@ -284,54 +257,7 @@ export default function App() {
     noticePeriod?: string;
   }) => {
     setIsGenerating(true);
-    const mockTaskId = `task-appgen-${Math.random().toString(36).substring(2, 9)}`;
-    const tempTask: AgentTask = {
-      taskId: mockTaskId,
-      userId: currentUser?.id || 'guest',
-      type: 'application_generation',
-      status: 'running',
-      progress: 20,
-      currentStage: `Formatting tailored responses for ${params.targetPlatform.toUpperCase()}...`,
-      createdAt: new Date().toISOString(),
-      workerId: 'async-worker-pipeline-02',
-      logs: [
-        {
-          timestamp: new Date().toISOString(),
-          stage: 'JOB_TARGETING',
-          workerId: 'async-worker-pipeline-02',
-          message: `Mapping candidate dossier to ${params.companyName} requirements...`,
-          level: 'info',
-        },
-      ],
-    };
-    setActiveTask(tempTask);
-
     try {
-      const progressInterval = setInterval(() => {
-        setActiveTask((prev) => {
-          if (!prev || prev.progress >= 90) return prev;
-          const newProgress = Math.min(prev.progress + 20, 92);
-          let newStage = 'Drafting custom founder note and recruiter InMail...';
-          if (newProgress > 50) newStage = 'Auto-filling recruiter screening Q&A questions...';
-          if (newProgress > 75) newStage = 'Evaluating ATS keyword score & resume mapping...';
-          return {
-            ...prev,
-            progress: newProgress,
-            currentStage: newStage,
-            logs: [
-              ...prev.logs,
-              {
-                timestamp: new Date().toISOString(),
-                stage: 'GENERATION',
-                workerId: 'async-worker-pipeline-02',
-                message: `Synthesized recruiter package at ${newProgress}%`,
-                level: 'info',
-              },
-            ],
-          };
-        });
-      }, 600);
-
       const res = await apiFetch('/api/generate-application', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -342,26 +268,30 @@ export default function App() {
           jobDescription: params.jobDescription,
           salaryExpectation: params.salaryExpectation,
           noticePeriod: params.noticePeriod,
-          candidateAnalysis: analysis,
+          saveImmediately: true,
         }),
       });
-
-      clearInterval(progressInterval);
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate application package');
+      if (res.status !== 202 || !data.taskId) {
+        throw new Error(data.error || 'Could not enqueue application generation.');
       }
-
-      if (data.jobApplication) {
-        setCurrentApplication(data.jobApplication);
+      const task = await waitForBackgroundTask(data.taskId, setActiveTask);
+      const result = task.result;
+      if (result?.jobApplication) {
+        setCurrentApplication(result.jobApplication);
         setActiveTab('review');
-        showToast('Application package synthesized systematically!', 'success');
-        fetchSavedJobs();
+        showToast('Application package generated successfully.', 'success');
+        await fetchSavedJobs();
+      } else if (result?.applicationPackage) {
+        setCurrentApplication(null);
+        showToast('Application package generated. Review task details in Worker Telemetry.', 'success');
+      } else {
+        throw new Error('The task completed without an application package.');
       }
-      fetchTelemetryTasks();
+      await fetchTelemetryTasks();
     } catch (err: any) {
       showToast(err.message || 'Error generating application package', 'error');
+      await fetchTelemetryTasks();
     } finally {
       setIsGenerating(false);
     }
