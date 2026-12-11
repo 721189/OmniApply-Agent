@@ -574,10 +574,6 @@ export async function createApp() {
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
-      if (!db.getDatabaseStatus().durable) {
-        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
-      }
-
       const body = req.body || {};
       const requested = body.urls && typeof body.urls === 'object' && !Array.isArray(body.urls) ? body.urls : {};
       const urls: ProfileUrls = {
@@ -595,6 +591,10 @@ export async function createApp() {
           error: 'Provide at least one profile URL or resume/background text before analysis.',
           code: 'CANDIDATE_EVIDENCE_REQUIRED',
         });
+      }
+
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
       }
 
       const userName = typeof body.userName === 'string' && body.userName.trim()
@@ -650,6 +650,10 @@ export async function createApp() {
         return res.status(409).json({
           error: 'Complete your career profile analysis before generating a job-specific application.',
         });
+      }
+
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
       }
 
       const safeJobTitle = jobTitle.trim().slice(0, 200);
