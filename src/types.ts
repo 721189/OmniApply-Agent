@@ -305,7 +305,6 @@ export interface LiveScrapeResult {
   timestamp: string;
   data?: any;
   error?: string;
-  retryable?: boolean;
 }
 
 export type LocationTier = 'us_tier1_sf_ny' | 'us_tier2' | 'us_remote' | 'europe_uk' | 'india_apac' | 'global_remote';
@@ -413,6 +412,7 @@ export interface AgentTask {
   logs: AgentTaskLog[];
   result?: any;
   error?: string;
+  retryable?: boolean;
 }
 
 export interface ChatMessage {
