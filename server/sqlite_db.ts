@@ -1562,18 +1562,80 @@ export class SQLiteDatabase {
     } catch(error) { dbInstance!.run('ROLLBACK');persistDb();throw error; }
   }
 
-  async getBackgroundJobStats(): Promise<{ queued: number; running: number; completed: number; deadLetter: number }> {
+  async registerBackgroundWorker(workerId: string, hostname: string, processId: number): Promise<void> {
+    await getDb();
+    if (pgPool) {
+      await pgPool.query(
+        `INSERT INTO background_workers (worker_id, hostname, process_id, started_at, heartbeat_at)
+         VALUES ($1, $2, $3, NOW(), NOW())
+         ON CONFLICT (worker_id) DO UPDATE SET hostname=EXCLUDED.hostname,
+           process_id=EXCLUDED.process_id, started_at=NOW(), heartbeat_at=NOW(), current_task_id=NULL`,
+        [workerId, hostname.slice(0, 255), processId]
+      );
+      return;
+    }
+    dbInstance!.run(
+      `INSERT INTO background_workers (worker_id, hostname, process_id, started_at, heartbeat_at)
+       VALUES (?, ?, ?, datetime('now'), datetime('now'))
+       ON CONFLICT(worker_id) DO UPDATE SET hostname=excluded.hostname,
+         process_id=excluded.process_id, started_at=datetime('now'), heartbeat_at=datetime('now'), current_task_id=NULL`,
+      [workerId, hostname.slice(0, 255), processId]
+    );
+    persistDb();
+  }
+
+  async heartbeatBackgroundWorker(workerId: string, currentTaskId: string | null = null): Promise<void> {
+    await getDb();
+    if (pgPool) {
+      await pgPool.query(
+        `UPDATE background_workers SET heartbeat_at=NOW(), current_task_id=$2,
+         last_job_at=CASE WHEN $2::varchar IS NULL THEN last_job_at ELSE NOW() END
+         WHERE worker_id=$1`,
+        [workerId, currentTaskId]
+      );
+      return;
+    }
+    dbInstance!.run(
+      `UPDATE background_workers SET heartbeat_at=datetime('now'), current_task_id=?,
+       last_job_at=CASE WHEN ? IS NULL THEN last_job_at ELSE datetime('now') END WHERE worker_id=?`,
+      [currentTaskId, currentTaskId, workerId]
+    );
+    persistDb();
+  }
+
+  async unregisterBackgroundWorker(workerId: string): Promise<void> {
+    await getDb();
+    await runSql('DELETE FROM background_workers WHERE worker_id = ?;', [workerId]);
+  }
+
+  async getBackgroundJobStats(): Promise<{ queued: number; running: number; completed: number; deadLetter: number; activeWorkers: number; staleWorkers: number; oldestQueuedAgeSeconds: number }> {
     await getDb();
     if(pgPool){
       const result=await pgPool.query("SELECT status,COUNT(*)::int AS count FROM background_jobs GROUP BY status");
       const counts: any={queued:0,running:0,completed:0,dead_letter:0};
       for(const row of result.rows)counts[row.status]=Number(row.count);
-      return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter};
+      const workers=await pgPool.query(
+        "SELECT COUNT(*) FILTER (WHERE heartbeat_at >= NOW() - INTERVAL '120 seconds')::int AS active, COUNT(*) FILTER (WHERE heartbeat_at < NOW() - INTERVAL '120 seconds')::int AS stale FROM background_workers"
+      );
+      const age=await pgPool.query(
+        "SELECT COALESCE(EXTRACT(EPOCH FROM (NOW()-MIN(created_at))),0)::int AS seconds FROM background_jobs WHERE status='queued'"
+      );
+      return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter,
+        activeWorkers:Number(workers.rows[0]?.active||0),staleWorkers:Number(workers.rows[0]?.stale||0),
+        oldestQueuedAgeSeconds:Number(age.rows[0]?.seconds||0)};
     }
     const result=dbInstance!.prepare('SELECT status,COUNT(*) AS count FROM background_jobs GROUP BY status');
     const counts: any={queued:0,running:0,completed:0,dead_letter:0};
     while(result.step()){const row=result.getAsObject();counts[String(row.status)]=Number(row.count);}
-    result.free();return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter};
+    result.free();
+    const workers=dbInstance!.prepare(
+      "SELECT SUM(CASE WHEN julianday(heartbeat_at)>=julianday('now','-120 seconds') THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN julianday(heartbeat_at)<julianday('now','-120 seconds') THEN 1 ELSE 0 END) AS stale FROM background_workers"
+    );
+    workers.step();const workerCounts=workers.getAsObject();workers.free();
+    const age=dbInstance!.prepare("SELECT COALESCE(CAST((julianday('now')-julianday(MIN(created_at)))*86400 AS INTEGER),0) AS seconds FROM background_jobs WHERE status='queued'");
+    age.step();const oldestQueuedAgeSeconds=Number(age.getAsObject().seconds||0);age.free();
+    return {queued:counts.queued,running:counts.running,completed:counts.completed,deadLetter:counts.dead_letter,
+      activeWorkers:Number(workerCounts.active||0),staleWorkers:Number(workerCounts.stale||0),oldestQueuedAgeSeconds};
   }
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
