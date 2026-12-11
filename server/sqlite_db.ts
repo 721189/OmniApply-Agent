@@ -1537,7 +1537,7 @@ export class SQLiteDatabase {
         task.workerId='pending'; task.completedAt=undefined; task.error=undefined; task.result=undefined;
         task.logs=[...(task.logs||[]),{timestamp:new Date().toISOString(),level:'info',workerId:'user-replay',
           stage:'Replay',message:'Task manually replayed by its owner.'}].slice(-100);
-        await client.query("UPDATE agent_tasks SET status='queued',data_json=?,completed_at=NULL WHERE task_id=$1",
+        await client.query("UPDATE agent_tasks SET status='queued',data_json=$1,completed_at=NULL WHERE task_id=$2",
           [JSON.stringify(task), taskId]);
         await client.query('COMMIT'); return true;
       } catch(error) { await client.query('ROLLBACK'); throw error; }
