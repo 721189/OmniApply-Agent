@@ -36,7 +36,7 @@ The task row remains the account-visible status/result projection. Successful co
 - PostgreSQL row-level locking and `SKIP LOCKED` allow multiple worker processes without duplicate concurrent claims.
 - Expired running leases are reclaimable. A job that has exhausted its attempts and whose lease expires is moved to dead letter.
 - Worker heartbeat refreshes the lease during long model/API calls.
-- Retry delay is exponential and capped (5 seconds, 10 seconds, 20 seconds for the current three-attempt policy).
+- Retry delay is exponential and capped; with the current three-attempt policy, failures before attempts two and three are delayed by 5 seconds and 10 seconds respectively.
 - Application IDs are deterministic per task, and profile analysis persistence is keyed by account, making retry side effects idempotent.
 - Workers stop claiming new work on SIGTERM/SIGINT and finish their active task before exit.
 - Idempotency keys are scoped to the authenticated owner, preventing one account from colliding with another account's request key.
@@ -63,7 +63,7 @@ Embedded SQLite remains useful for local data development and tests, but the API
 - Worker failure logs redact provider/payload details; persisted errors are generic.
 - Successful queue payloads are cleared. Failed payloads remain only for replay and account deletion cascades them.
 - Existing profile/job data ownership controls remain in effect.
-- Queue metrics are exposed only through the existing secret-gated `/api/metrics` endpoint.
+- Worker liveness, queue counts, and oldest queued-job age are exposed only through the existing secret-gated `/api/metrics` endpoint.
 
 ## Acceptance evidence required
 
