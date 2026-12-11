@@ -9,8 +9,8 @@ const postgresConfigured = Boolean(process.env.DATABASE_URL && /^(postgres|postg
 describe.skipIf(!postgresConfigured)('Durable background job API', () => {
   let server: http.Server;
   let baseUrl: string;
-  let owner: Awaited<ReturnType<typeof db.createUser>>;
-  let other: Awaited<ReturnType<typeof db.createUser>>;
+  let owner: Awaited<ReturnType<typeof db.createUser>> | undefined;
+  let other: Awaited<ReturnType<typeof db.createUser>> | undefined;
 
   beforeAll(async () => {
     await db.initialize();
@@ -38,7 +38,7 @@ describe.skipIf(!postgresConfigured)('Durable background job API', () => {
     const request = () => fetch(`${baseUrl}/api/analyze-profiles`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${owner.token}`,
+        Authorization: `Bearer ${owner!.token}`,
         'Content-Type': 'application/json',
         'Idempotency-Key': key,
       },
@@ -61,7 +61,7 @@ describe.skipIf(!postgresConfigured)('Durable background job API', () => {
     expect((await ownTask.json()).task.status).toBe('queued');
 
     const foreignTask = await fetch(`${baseUrl}/api/tasks/${encodeURIComponent(firstBody.taskId)}`, {
-      headers: { Authorization: `Bearer ${other.token}` },
+      headers: { Authorization: `Bearer ${other!.token}` },
     });
     expect(foreignTask.status).toBe(404);
 
