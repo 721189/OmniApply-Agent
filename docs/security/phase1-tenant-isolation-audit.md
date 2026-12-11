@@ -2,8 +2,8 @@
 
 **Scope:** authenticated account-to-account isolation across the Express API, billing/ATS routers, and SQLite/PostgreSQL persistence.
 **Reviewed branch:** `cto/tenant-isolation-phase1-2026-12-11`.
-**Latest implementation head at review:** `e94c0b35b8b9e7666b90398ecf8f4f816fe131a8`.
-**Status:** PostgreSQL compatibility fixes and a focused PostgreSQL integration suite have been added; exact-head CI is running. This is not a penetration-test certification.
+**Validated implementation head:** `18e976556e10dd0c521e110e27b96b03f2404c87`.
+**Status:** Exact-head CI, PostgreSQL 16 integration tests, and CodeQL passed on `18e976556e10dd0c521e110e27b96b03f2404c87`. This is not a penetration-test certification.
 
 ## Route review
 
@@ -50,9 +50,9 @@ Reviewed the routes in `server/app.ts`, `server/routes/billing.ts`, and `server/
 - [x] Make account deletion transactional for both supported database engines.
 - [x] Harden guest capability cookie validation and remove guest IDs from unrelated API response bodies.
 - [x] Add task ownership race, logout revocation, and account deletion regression tests.
-- [ ] Exact latest-head SQLite CI, TypeScript, full test suite, and production build pass.
-- [ ] PostgreSQL 16 focused integration suite passes, including concurrent migrations, migration v7, task ownership conflict, session, route, registration, and E2E checks.
-- [ ] Review CI logs for exact head `e94c0b35b8b9e7666b90398ecf8f4f816fe131a8` and resolve all failures.
+- [x] Exact-head SQLite CI, TypeScript, full test suite, and production build pass (CI run `48701276313`).
+- [x] PostgreSQL 16 focused integration suite passes: 8 test files, 34 tests; includes concurrent migrations, migration v7, task ownership conflict, session, route, registration, and E2E checks (CI run `48701276313`).
+- [x] Reviewed exact-head CI logs for `18e976556e10dd0c521e110e27b96b03f2404c87`; all CI jobs passed. CodeQL run `48701281114` passed.
 - [ ] Independent security review / penetration test completed before organisational pilot.
 
-**Decision:** Phase 1 remains open until the latest exact-head CI and PostgreSQL job pass. A passing test suite is necessary but not sufficient for production or organisational approval.
+**Decision:** The engineering CI acceptance gate for Phase 1 is met on exact head `18e976556e10dd0c521e110e27b96b03f2404c87`. The PR remains open for human review; independent security review / penetration testing is still required before an organisational pilot. A passing test suite is necessary but not sufficient for production or organisational approval.
