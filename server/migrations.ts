@@ -340,6 +340,62 @@ export const MIGRATIONS: MigrationDefinition[] = [
       `CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_created ON agent_tasks(user_id, created_at DESC)`,
     ],
   },
+  {
+    version: 8,
+    name: '008_durable_background_jobs',
+    pgUp: `
+      CREATE TABLE IF NOT EXISTS background_jobs (
+        task_id VARCHAR(255) PRIMARY KEY REFERENCES agent_tasks(task_id) ON DELETE CASCADE,
+        user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        job_type VARCHAR(64) NOT NULL CHECK (job_type IN ('profile_analysis', 'application_generation')),
+        payload_json TEXT NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'completed', 'dead_letter')),
+        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+        max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 10),
+        available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        locked_at TIMESTAMPTZ,
+        heartbeat_at TIMESTAMPTZ,
+        locked_by VARCHAR(255),
+        last_error TEXT,
+        idempotency_key VARCHAR(255),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        completed_at TIMESTAMPTZ,
+        dead_lettered_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_background_jobs_claim
+        ON background_jobs(status, available_at, created_at);
+      CREATE INDEX IF NOT EXISTS idx_background_jobs_user_created
+        ON background_jobs(user_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_idempotency
+        ON background_jobs(user_id, idempotency_key)
+        WHERE idempotency_key IS NOT NULL;
+    `,
+    sqliteUp: [
+      `CREATE TABLE IF NOT EXISTS background_jobs (
+        task_id TEXT PRIMARY KEY REFERENCES agent_tasks(task_id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        job_type TEXT NOT NULL CHECK (job_type IN ('profile_analysis', 'application_generation')),
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'completed', 'dead_letter')),
+        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+        max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 1 AND 10),
+        available_at TEXT NOT NULL DEFAULT (datetime('now')),
+        locked_at TEXT,
+        heartbeat_at TEXT,
+        locked_by TEXT,
+        last_error TEXT,
+        idempotency_key TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        completed_at TEXT,
+        dead_lettered_at TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_background_jobs_claim ON background_jobs(status, available_at, created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_background_jobs_user_created ON background_jobs(user_id, created_at DESC)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_background_jobs_idempotency ON background_jobs(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,
+    ],
+  },
 ];
 
  /**
