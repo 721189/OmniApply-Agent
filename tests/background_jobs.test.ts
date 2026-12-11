@@ -95,7 +95,7 @@ describe('Durable background job queue', () => {
     const replay = await db.claimBackgroundJob(`replay-worker-${randomUUID()}`, 30);
     expect(replay?.taskId).toBe(task.taskId);
     expect(replay?.attemptCount).toBe(1);
-    expect(await db.completeBackgroundJob(task.taskId, replay.workerId, { replayed: true })).toBe(true);
+    expect(await db.completeBackgroundJob(task.taskId, replay!.workerId, { replayed: true })).toBe(true);
   });
 
   it('does not allow another account to replay a dead-lettered task', async () => {
