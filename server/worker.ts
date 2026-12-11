@@ -108,7 +108,7 @@ async function processOne(): Promise<boolean> {
       console.error('[Worker] Could not persist task failure state:', persistError?.message || 'unknown error');
     }
     // Never log provider response bodies, prompt contents, or task payloads.
-    console.error('[Worker] Execution error:', error?.message || 'unknown error');
+    console.error('[Worker] Execution failed; internal provider and payload details are redacted.');
   } finally {
     clearInterval(heartbeat);
   }
@@ -117,6 +117,9 @@ async function processOne(): Promise<boolean> {
 
 async function main() {
   await db.initialize();
+  if (!db.getDatabaseStatus().durable) {
+    throw new Error('The dedicated worker requires shared PostgreSQL; separate SQLite processes are not supported.');
+  }
   console.log(`[Worker] Durable job worker ${workerId} started (lease=${LEASE_SECONDS}s).`);
   while (!stopping) {
     try {
@@ -130,7 +133,7 @@ async function main() {
         await sleep(POLL_INTERVAL_MS);
       }
     } catch (error: any) {
-      console.error('[Worker] Queue polling failed:', error?.message || 'unknown error');
+      console.error('[Worker] Queue polling failed; retrying after a short delay.');
       await sleep(Math.min(5000, POLL_INTERVAL_MS * 5));
     }
   }
