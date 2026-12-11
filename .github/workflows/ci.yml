@@ -89,7 +89,7 @@ jobs:
 
       - name: Run PostgreSQL migration, tenant isolation and API integration tests
         run: >-
-          npx vitest run
+          npx vitest run --no-file-parallelism
           tests/postgres_migrations.test.ts
           tests/tenant_api_authorization.test.ts
           tests/tenant_isolation.test.ts
