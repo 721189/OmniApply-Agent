@@ -103,25 +103,40 @@ sequenceDiagram
 
     Candidate->>Client: Input GitHub, LeetCode, Substack, portfolio URLs or resume text
     Client->>Server: POST /api/analyze-profiles
-    Server->>Scrapers: Trigger Non-Blocking Ingestion (4s timeout)
-    
-    par Query GitHub API
-        Scrapers->>Scrapers: Extract Public Repos, Languages, Stars
-    and Query LeetCode GraphQL
-        Scrapers->>Scrapers: Extract Solved Problems & Rating
-    and Parse Substack RSS
-        Scrapers->>Scrapers: Extract Technical Writing Topics
+    Server->>DB: Transactionally persist task + encrypted-transport payload
+    Server-->>Client: 202 Accepted with taskId
+    Worker->>DB: Claim due job with lease (SKIP LOCKED)
+    Worker->>Scrapers: Retrieve candidate signals
+    par Query supported public sources
+        Scrapers->>Scrapers: GitHub / LeetCode / Substack / portfolio
     end
-
-    Scrapers-->>Server: Normalized Technical Signals
-    Server->>Gemini: Synthesize Unified Candidate Dossier
-    Gemini-->>Server: Draft narrative using retrieved source signals and candidate input
-    Server->>DB: Persist Candidate Dossier (User Session)
-    Server-->>Client: 200 OK with Candidate Analysis
-    Client-->>Candidate: Render Skills Radar & Dossier Preview
+    Scrapers-->>Worker: Normalized candidate signals
+    Worker->>Gemini: Synthesize evidence-grounded dossier
+    Gemini-->>Worker: Candidate analysis draft
+    Worker->>DB: Persist result and complete task
+    Client->>Server: Poll GET /api/tasks/:id
+    Server-->>Client: Current task status / completed result
+    Client-->>Candidate: Render reviewed candidate dossier
 ```
 
 ---
+
+
+### 5. Durable Background Processing
+
+Profile analysis and application generation are accepted asynchronously and executed by a separate worker process.
+
+- **Transactional enqueue:** the task record and queue record are committed together in PostgreSQL.
+- **Safe concurrent claims:** PostgreSQL row locks with `FOR UPDATE SKIP LOCKED` prevent two workers claiming the same available job.
+- **Leases and heartbeats:** workers refresh leases while processing; abandoned jobs become eligible for recovery after lease expiry.
+- **Bounded retries:** each job has a maximum attempt count and exponential retry delay; exhausted jobs move to a dead-letter state.
+- **Owner-authorized replay:** an authenticated account can replay only its own dead-lettered task.
+- **Idempotent side effects:** profile analysis writes are owner-keyed; application IDs are deterministic per task to prevent duplicate applications after worker crashes.
+- **Graceful shutdown:** a worker stops claiming new jobs and finishes its active job before exiting.
+- **Payload minimization:** queued inputs are removed from the queue row after successful completion; task results remain available to the account.
+- **At-least-once execution:** a crash after a side effect but before acknowledgement can cause a retry. Handlers must remain idempotent; this is not an exactly-once guarantee.
+
+The API and worker must use the same shared PostgreSQL `DATABASE_URL`. Embedded SQLite is local-only and deliberately refuses to accept background work because independent processes cannot safely share its in-memory connection.
 
 ### 3. Billing & Advisory Status
 
@@ -217,14 +232,14 @@ stateDiagram-v2
 
 ### 7. Fail-Closed PostgreSQL & Local SQLite WASM Engine
 - **Production Persistence**: Direct PostgreSQL integration (`DATABASE_URL`) with fail-closed security in production.
-- **Local Zero-Setup Mode**: Embedded SQLite WASM engine for local development without external database dependencies.
+- **Local Development**: Embedded SQLite WASM supports local database-backed development and tests. Durable background jobs require shared PostgreSQL and a separate worker process.
 
 ---
 
 ## 📡 Comprehensive API Reference
 
 ### Profile Intelligence
-- `POST /api/analyze-profiles` — Ingest candidate URLs and compile unified dossier.
+- `POST /api/analyze-profiles` — Enqueue profile analysis; returns HTTP 202 and a task ID. Poll `GET /api/tasks/:id` for progress/result.
 - `POST /api/scrapers/ping` — Test public profile URLs for GitHub, LeetCode, or Substack.
 - `GET  /api/analysis` — Retrieve active candidate dossier.
 
@@ -317,8 +332,10 @@ stateDiagram-v2
    # Session Security
    JWT_SECRET=your_random_64_character_secret_here
 
-   # Database (PostgreSQL for production; local dev defaults to embedded SQLite)
+   # Required for asynchronous profile/application tasks: shared PostgreSQL
    DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+   JOB_POLL_INTERVAL_MS=1000
+   JOB_LEASE_SECONDS=90
 
    # Commerce & Payments (checkout remains disabled until provider sandbox E2E validation)
    RAZORPAY_KEY_ID=rzp_test_your_key_id
@@ -328,22 +345,20 @@ stateDiagram-v2
    RESEND_API_KEY=re_your_resend_api_key
    ```
 
-4. **Start the development server:**
+4. **Build and run the API and worker against the same PostgreSQL database:**
    ```bash
-   npm run dev
+   npm run build
+   npm start
    ```
-   Open `http://localhost:3000` in your browser.
+   In a second terminal/process, run `npm run worker`. Open `http://localhost:3000` in your browser. Both processes must share the same PostgreSQL URL. Do not run the dedicated worker against embedded SQLite.
 
 5. **Run test suite:**
    ```bash
    npm test
    ```
 
-6. **Build for production:**
-   ```bash
-   npm run build
-   npm start
-   ```
+6. **Run a dedicated worker in production:**
+   Build artifacts include `dist/server.cjs` and `dist/worker.cjs`. Run the API with `npm start` and configure a separate background worker with start command `npm run worker`. Give both services the same PostgreSQL `DATABASE_URL`, AI provider secrets, and job lease/poll settings. The worker needs no public HTTP port.
 
 ---
 
