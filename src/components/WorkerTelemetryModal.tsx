@@ -16,6 +16,7 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
   const completedCount = tasks.filter((task) => task.status === 'completed').length;
   const failedCount = tasks.filter((task) => task.status === 'failed').length;
   const runningCount = tasks.filter((task) => task.status === 'running').length;
+  const queuedCount = tasks.filter((task) => task.status === 'queued').length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -45,7 +46,7 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
           </button>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="mt-6 grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
             <span className="text-xs font-bold text-slate-300">Stored Tasks</span>
             <div className="text-2xl font-black text-white mt-2">{tasks.length}</div>
@@ -65,6 +66,11 @@ export const WorkerTelemetryModal: React.FC<WorkerTelemetryModalProps> = ({
             <span className="text-xs font-bold text-slate-300">Running</span>
             <div className="text-2xl font-black text-amber-300 mt-2">{runningCount}</div>
             <span className="text-[11px] text-slate-400">Leased worker jobs</span>
+          </div>
+          <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800/80">
+            <span className="text-xs font-bold text-slate-300">Queued</span>
+            <div className="text-2xl font-black text-sky-300 mt-2">{queuedCount}</div>
+            <span className="text-[11px] text-slate-400">Waiting for a worker</span>
           </div>
         </div>
 
