@@ -59,6 +59,9 @@ async function executeJob(job: {
     // after persisting the application but before acknowledging the queue item.
     const jobId = `job-${job.taskId}`;
     let jobApplication = await db.getJobForUser(jobId, job.userId);
+    if (jobApplication) {
+      return { jobApplication, applicationPackage: jobApplication.applicationPackage };
+    }
     if (!jobApplication && job.payload.saveImmediately !== false) {
       jobApplication = {
         id: jobId,
