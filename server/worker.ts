@@ -33,12 +33,19 @@ async function executeJob(job: {
       if (!owned) throw new Error('Worker lease lost while updating task progress.');
     });
     analysis.userId = job.userId;
+    if (!await db.heartbeatBackgroundJob(job.taskId, workerId)) throw new Error('Worker lease lost before profile persistence.');
     await db.saveAnalysis(analysis);
+    if (!await db.heartbeatBackgroundJob(job.taskId, workerId)) throw new Error('Worker lease lost before activity persistence.');
     await db.logActivity(job.userId, 'Generated Candidate Analysis', 'profile', `Analyzed profiles for ${analysis.fullName}`);
     return { analysis };
   }
 
   if (job.jobType === 'application_generation') {
+    const jobId = `job-${job.taskId}`;
+    const existingJob = await db.getJobForUser(jobId, job.userId);
+    if (existingJob) {
+      return { jobApplication: existingJob, applicationPackage: existingJob.applicationPackage };
+    }
     const candidate = await db.getAnalysis(job.userId);
     if (!candidate) throw new Error('Candidate analysis is unavailable for this account.');
     const jobTitle = String(job.payload.jobTitle || '');
@@ -58,12 +65,9 @@ async function executeJob(job: {
 
     // Deterministic application ID makes a retry safe if the process crashes
     // after persisting the application but before acknowledging the queue item.
-    const jobId = `job-${job.taskId}`;
-    let jobApplication = await db.getJobForUser(jobId, job.userId);
-    if (jobApplication) {
-      return { jobApplication, applicationPackage: jobApplication.applicationPackage };
-    }
-    if (!jobApplication && job.payload.saveImmediately !== false) {
+    let jobApplication: JobApplication | undefined;
+    if (job.payload.saveImmediately !== false) {
+      if (!await db.heartbeatBackgroundJob(job.taskId, workerId)) throw new Error('Worker lease lost before application persistence.');
       jobApplication = {
         id: jobId,
         userId: job.userId,
@@ -95,16 +99,19 @@ async function processOne(): Promise<boolean> {
   });
 
   let heartbeatBusy = false;
+  let leaseLost = false;
   const heartbeat = setInterval(() => {
     if (heartbeatBusy) return;
     heartbeatBusy = true;
     db.heartbeatBackgroundJob(job.taskId, workerId)
-      .catch((error) => console.error('[Worker] Heartbeat failed:', error?.message || 'unknown error'))
+      .then((owned) => { if (!owned) leaseLost = true; })
+      .catch(() => console.error('[Worker] Heartbeat failed; task recovery will use the lease timeout.'))
       .finally(() => { heartbeatBusy = false; });
   }, HEARTBEAT_INTERVAL_MS);
 
   try {
     const result = await executeJob(job);
+    if (leaseLost) throw new Error('Worker lease lost during execution.');
     const completed = await db.completeBackgroundJob(job.taskId, workerId, result);
     if (!completed) console.warn(`[Worker] Lease lost before completion for task ${job.taskId}.`);
   } catch (error: any) {
