@@ -574,6 +574,9 @@ export async function createApp() {
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
+      }
 
       const body = req.body || {};
       const requested = body.urls && typeof body.urls === 'object' && !Array.isArray(body.urls) ? body.urls : {};
@@ -632,6 +635,9 @@ export async function createApp() {
     try {
       const user = await getUserFromReq(req);
       if (!user) return res.status(401).json({ error: 'Unauthorized. Bearer token required.' });
+      if (!db.getDatabaseStatus().durable) {
+        return res.status(503).json({ error: 'Durable background jobs require a shared PostgreSQL database and a running worker.' });
+      }
 
       const body = req.body || {};
       const { jobTitle, companyName } = body;
