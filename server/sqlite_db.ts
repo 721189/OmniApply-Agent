@@ -1473,9 +1473,9 @@ export class SQLiteDatabase {
         const {attempt_count,max_attempts}=result.rows[0];
         const retry=Number(attempt_count)<Number(max_attempts);
         await client.query(
-          `UPDATE background_jobs SET status=$1,available_at=NOW()+($2 * INTERVAL '1 second'),
+          `UPDATE background_jobs SET status=$1::varchar,available_at=NOW()+($2 * INTERVAL '1 second'),
            locked_by=NULL,locked_at=NULL,heartbeat_at=NULL,last_error=$3,
-           dead_lettered_at=CASE WHEN $1='dead_letter' THEN NOW() ELSE NULL END,updated_at=NOW()
+           dead_lettered_at=CASE WHEN $1::varchar='dead_letter' THEN NOW() ELSE NULL END,updated_at=NOW()
            WHERE task_id=$4`,
           [retry?'queued':'dead_letter',retry?safeDelay:0,'Background task execution failed.',taskId]);
         const taskResult=await client.query('SELECT data_json FROM agent_tasks WHERE task_id=$1 FOR UPDATE',[taskId]);
