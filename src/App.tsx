@@ -296,6 +296,18 @@ export default function App() {
     }
   };
 
+  const handleRetryTask = async (taskId: string) => {
+    try {
+      const response = await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/retry`, { method: 'POST' });
+      const data = await response.json();
+      if (response.status !== 202) throw new Error(data.error || 'Could not replay task.');
+      showToast('Task added back to the processing queue.', 'success');
+      await fetchTelemetryTasks();
+    } catch (error: any) {
+      showToast(error.message || 'Could not replay task.', 'error');
+    }
+  };
+
   // 3. Update Job Drafts & Application Package
   const handleUpdateJob = async (updatedJob: JobApplication) => {
     try {
@@ -466,6 +478,7 @@ export default function App() {
               <WorkerTelemetryModal
                 tasks={telemetryTasks}
                 onRefreshTasks={fetchTelemetryTasks}
+                onRetryTask={handleRetryTask}
               />
             )}
 
